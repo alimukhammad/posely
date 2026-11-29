@@ -1,0 +1,24 @@
+{
+  "name": "posely",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/pose-engine",
+    "packages/poses",
+    "apps/web"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "coverage": "npm run coverage -w @posely/pose-engine",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "npm run dev -w @posely/web",
+    "build": "npm run build -w @posely/web"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@vitest/coverage-v8": "3.2.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

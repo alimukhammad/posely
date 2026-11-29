@@ -1,0 +1,118 @@
+import type { Context, Pose, ShotMode } from '@posely/pose-engine';
+import { POSES } from '@posely/poses';
+import { useState } from 'react';
+import { ProSheet } from './components/ProSheet';
+import { SettingsSheet } from './components/SettingsSheet';
+import { readAgeGate } from './lib/age';
+import { CameraError, openCamera, stopStream, type CameraErrorKind } from './lib/camera';
+import { loadSettings, saveSettings, type Settings } from './lib/settings';
+import { primeSpeech } from './lib/speech';
+import { load, save } from './lib/storage';
+import { CameraPermission } from './screens/CameraPermission';
+import { Library } from './screens/Library';
+import { LiveCoach } from './screens/LiveCoach';
+import { Welcome } from './screens/Welcome';
+
+type Screen = 'welcome' | 'library' | 'permission' | 'coach';
+
+/** Day 1 has no purchases; `?pro` unlocks Pro poses in dev builds only. */
+const IS_PRO = import.meta.env.DEV && new URLSearchParams(window.location.search).has('pro');
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>(() => (readAgeGate() === 'ok' ? 'library' : 'welcome'));
+  const [shot, setShot] = useState<ShotMode>('full');
+  const [context, setContext] = useState<Context | 'all'>('all');
+  const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const [showSettings, setShowSettings] = useState(false);
+  const [proPose, setProPose] = useState<Pose | null>(null);
+  const [current, setCurrent] = useState<Pose | null>(null);
+  const [queue, setQueue] = useState<Pose[]>([]);
+  const [camErr, setCamErr] = useState<CameraErrorKind | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const setSettings = (s: Settings) => {
+    setSettingsState(s);
+    saveSettings(s);
+  };
+
+  const startPose = (pose: Pose) => {
+    if (pose.tier === 'pro' && !IS_PRO) {
+      setProPose(pose);
+      return;
+    }
+    primeSpeech();
+    setCurrent(pose);
+    if (load('cameraOk', false)) {
+      setScreen('coach');
+    } else {
+      setCamErr(null);
+      setScreen('permission');
+    }
+  };
+
+  const allowCamera = async () => {
+    primeSpeech();
+    setBusy(true);
+    try {
+      const s = await openCamera(current?.shot === 'selfie' ? 'user' : 'environment');
+      stopStream(s);
+      save('cameraOk', true);
+      setCamErr(null);
+      setScreen('coach');
+    } catch (e) {
+      setCamErr(e instanceof CameraError ? e.kind : 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const idx = current ? queue.findIndex((p) => p.id === current.id) : -1;
+
+  return (
+    <>
+      {screen === 'welcome' && <Welcome onDone={() => setScreen('library')} />}
+      {screen === 'library' && (
+        <Library
+          poses={POSES}
+          shot={shot}
+          context={context}
+          isPro={IS_PRO}
+          onShot={(s) => {
+            setShot(s);
+            if (context !== 'all' && !POSES.some((p) => p.shot === s && p.contexts.includes(context))) setContext('all');
+          }}
+          onContext={setContext}
+          onOpen={(p, list) => {
+            setQueue(list);
+            startPose(p);
+          }}
+          onSettings={() => setShowSettings(true)}
+        />
+      )}
+      {screen === 'permission' && (
+        <CameraPermission error={camErr} busy={busy} onAllow={allowCamera} onBrowse={() => setScreen('library')} />
+      )}
+      {screen === 'coach' && current && (
+        <LiveCoach
+          pose={current}
+          hasPrev={idx > 0}
+          hasNext={idx >= 0 && idx < queue.length - 1}
+          onPrev={() => idx > 0 && startPose(queue[idx - 1] as Pose)}
+          onNext={() => idx < queue.length - 1 && startPose(queue[idx + 1] as Pose)}
+          onBack={() => setScreen('library')}
+          settings={settings}
+          onSettings={setSettings}
+          onOpenSettings={() => setShowSettings(true)}
+          onCameraError={(kind) => {
+            save('cameraOk', false);
+            setCamErr(kind);
+            setScreen('permission');
+          }}
+        />
+      )}
+      {showSettings && <SettingsSheet settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />}
+      {proPose && <ProSheet pose={proPose} onClose={() => setProPose(null)} />}
+    </>
+  );
+}
+

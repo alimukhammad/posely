@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+*.task
+apps/web/public/models/wasm/
+.DS_Store
+.env
+.env.*

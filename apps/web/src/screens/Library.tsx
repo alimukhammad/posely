@@ -1,0 +1,106 @@
+import { CONTEXTS, type Context, type Pose, type ShotMode } from '@posely/pose-engine';
+import { IconGear, IconLock } from '../components/Icons';
+import { Logo } from '../components/Logo';
+import { PoseThumb } from '../components/PoseThumb';
+
+export const CONTEXT_LABEL: Record<Context, string> = {
+  sitting: 'Sitting',
+  travel: 'Travel',
+  events: 'Events',
+  fitness: 'Fitness',
+  beach: 'Beach',
+  city: 'City',
+  casual: 'Casual',
+  'date-night': 'Date night',
+  headshot: 'Headshot',
+  selfie: 'Selfie',
+};
+
+export const SHOT_LABEL: Record<ShotMode, string> = { full: 'Full body', half: 'Half body', selfie: 'Selfie' };
+const SHOT_TIP: Record<ShotMode, string> = {
+  full: 'Rear camera, 1.5–3 m away',
+  half: 'Waist up, about 1 m away',
+  selfie: 'Front camera, arm’s length',
+};
+
+interface Props {
+  poses: Pose[];
+  shot: ShotMode;
+  context: Context | 'all';
+  isPro: boolean;
+  onShot: (s: ShotMode) => void;
+  onContext: (c: Context | 'all') => void;
+  onOpen: (pose: Pose, list: Pose[]) => void;
+  onSettings: () => void;
+}
+
+export function filterPoses(poses: Pose[], shot: ShotMode, context: Context | 'all'): Pose[] {
+  return poses
+    .filter((p) => p.shot === shot && (context === 'all' || p.contexts.includes(context)))
+    .sort((a, b) => Number(a.tier === 'pro') - Number(b.tier === 'pro') || a.difficulty - b.difficulty);
+}
+
+export function Library({ poses, shot, context, isPro, onShot, onContext, onOpen, onSettings }: Props) {
+  const list = filterPoses(poses, shot, context);
+  const contexts = CONTEXTS.filter((c) => poses.some((p) => p.shot === shot && p.contexts.includes(c)));
+  return (
+    <main className="page library">
+      <header className="topbar">
+        <Logo />
+        <button className="icon-btn" onClick={onSettings} aria-label="Settings">
+          <IconGear />
+        </button>
+      </header>
+      <h1 className="h2">Pick a pose</h1>
+      <div className="segmented" role="radiogroup" aria-label="Shot type">
+        {(Object.keys(SHOT_LABEL) as ShotMode[]).map((s) => (
+          <button key={s} role="radio" aria-checked={shot === s} className={shot === s ? 'is-on' : ''} onClick={() => onShot(s)}>
+            {SHOT_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">{SHOT_TIP[shot]}</p>
+      <div className="chips" role="group" aria-label="Filter by place">
+        {(['all', ...contexts] as const).map((c) => (
+          <button key={c} className={`chip ${context === c ? 'is-on' : ''}`} aria-pressed={context === c} onClick={() => onContext(c)}>
+            {c === 'all' ? 'All' : CONTEXT_LABEL[c]}
+          </button>
+        ))}
+      </div>
+      {list.length === 0 ? (
+        <p className="muted">No poses here yet — try another place.</p>
+      ) : (
+        <ul className="grid">
+          {list.map((p) => {
+            const locked = p.tier === 'pro' && !isPro;
+            return (
+              <li key={p.id}>
+                <button className="card" onClick={() => onOpen(p, list)} aria-label={`${p.name}${locked ? ', Pro, locked' : ''}`}>
+                  <span className="card__thumb">
+                    <PoseThumb pose={p} />
+                    {locked && (
+                      <span className="badge badge--pro">
+                        <IconLock /> Pro
+                      </span>
+                    )}
+                    {p.tier === 'free' && <span className="badge badge--free">Free</span>}
+                  </span>
+                  <span className="card__name">{p.name}</span>
+                  <span className="card__meta">
+                    <span className="dots" aria-label={`Difficulty ${p.difficulty} of 3`}>
+                      {[1, 2, 3].map((d) => (
+                        <i key={d} className={d <= p.difficulty ? 'on' : ''} />
+                      ))}
+                    </span>
+                    <span>{p.contexts.map((c) => CONTEXT_LABEL[c]).slice(0, 2).join(' · ')}</span>
+                  </span>
+                  <span className="card__tips">{p.tips[0]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </main>
+  );
+}

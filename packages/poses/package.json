@@ -1,0 +1,26 @@
+{
+  "name": "@posely/poses",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Posely pose packs (JSON data), JSON Schema and a runtime validator.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./schema.json": "./schema.json",
+    "./data/*": "./data/*"
+  },
+  "scripts": {
+    "build:poses": "vite-node scripts/build.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@posely/pose-engine": "0.1.0"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1"
+  }
+}

@@ -1,0 +1,361 @@
+import type { PoseLandmarker } from '@mediapipe/tasks-vision';
+import { createCoach, CueSpeaker, type CoachFrame, type Pose, type ShotMode } from '@posely/pose-engine';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IconBack, IconGear, IconMuted, IconNext, IconShield, IconSpeaker } from '../components/Icons';
+import { PoseThumb } from '../components/PoseThumb';
+import { ScoreRing } from '../components/ScoreRing';
+import { CameraError, isFrontCamera, openCamera, stopStream, type CameraErrorKind } from '../lib/camera';
+import { drawFrame } from '../lib/draw';
+import { loadPoseLandmarker, ModelMissingError } from '../lib/poseLandmarker';
+import type { Settings } from '../lib/settings';
+import { speak, stopSpeaking } from '../lib/speech';
+import { SHOT_LABEL } from './Library';
+
+type ModelState =
+  | { status: 'loading'; progress: number }
+  | { status: 'ready' }
+  | { status: 'missing' }
+  | { status: 'error'; message: string };
+
+interface Ui {
+  present: boolean;
+  score: number | null;
+  matched: boolean;
+  cue: string | null;
+  cueKind: 'posture' | 'framing' | 'praise' | null;
+  praise: string | null;
+}
+
+const INITIAL_UI: Ui = { present: false, score: null, matched: false, cue: null, cueKind: null, praise: null };
+
+interface Props {
+  pose: Pose;
+  hasPrev: boolean;
+  hasNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onBack: () => void;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  onOpenSettings: () => void;
+  onCameraError: (kind: CameraErrorKind) => void;
+}
+
+export function LiveCoach(props: Props) {
+  const { pose, settings } = props;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const coach = useMemo(() => createCoach({ pose }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const speaker = useMemo(() => new CueSpeaker(), []);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const [mode, setMode] = useState<ShotMode>(pose.shot);
+  const [model, setModel] = useState<ModelState>({ status: 'loading', progress: 0 });
+  const [ui, setUi] = useState<Ui>(INITIAL_UI);
+  const [front, setFront] = useState(false);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  const [slowTip, setSlowTip] = useState(false);
+  const [bigThumb, setBigThumb] = useState(false);
+
+  const facing = mode === 'selfie' ? 'user' : 'environment';
+  const mirrored = settings.mirror && front;
+
+  // Pose and mode changes.
+  useEffect(() => {
+    coach.setPose(pose);
+    setMode(pose.shot);
+    speaker.reset();
+  }, [pose, coach, speaker]);
+  useEffect(() => coach.setMode(mode), [mode, coach]);
+  useEffect(() => {
+    if (!settings.voice) stopSpeaking();
+  }, [settings.voice]);
+
+  // Pause everything while the tab is hidden.
+  useEffect(() => {
+    const h = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', h);
+    return () => document.removeEventListener('visibilitychange', h);
+  }, []);
+
+  // Model: load once (cached across poses).
+  useEffect(() => {
+    let alive = true;
+    loadPoseLandmarker((progress) => alive && setModel({ status: 'loading', progress }))
+      .then((lm) => {
+        if (!alive) return;
+        landmarkerRef.current = lm;
+        setModel({ status: 'ready' });
+      })
+      .catch((e: unknown) => {
+        if (!alive) return;
+        if (e instanceof ModelMissingError) setModel({ status: 'missing' });
+        else setModel({ status: 'error', message: (e as Error)?.message ?? 'Unknown error' });
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Camera: starts while the model loads; restarts on facing change or tab return.
+  useEffect(() => {
+    if (hidden) return;
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    openCamera(facing)
+      .then((s) => {
+        if (cancelled) return stopStream(s);
+        stream = s;
+        const v = videoRef.current;
+        if (!v) return;
+        v.srcObject = s;
+        void v.play().catch(() => {});
+        setFront(isFrontCamera(s));
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) propsRef.current.onCameraError(e instanceof CameraError ? e.kind : 'error');
+      });
+    return () => {
+      cancelled = true;
+      stopStream(stream);
+      if (videoRef.current) videoRef.current.srcObject = null;
+      coach.reset();
+      setUi(INITIAL_UI);
+    };
+  }, [facing, hidden, coach]);
+
+  // Detection + drawing loop.
+  useEffect(() => {
+    let raf = 0;
+    let stopped = false;
+    let last: CoachFrame | null = null;
+    let lastVideoTime = -1;
+    let frames = 0;
+    let windowStart = performance.now();
+    let skip = false;
+    let slowSince: number | null = null;
+    let slowShown = false;
+    let tick = 0;
+    let ghostAlpha = 1;
+    let lastUiAt = 0;
+    let lastUi: Ui = INITIAL_UI;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const loop = () => {
+      if (stopped) return;
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      const now = performance.now();
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas) return;
+
+      // Frame-rate guard: every-other-frame detection below 20 fps, tip below 12 fps.
+      frames++;
+      if (now - windowStart >= 1000) {
+        const fps = (frames * 1000) / (now - windowStart);
+        frames = 0;
+        windowStart = now;
+        skip = fps < 20 ? true : fps > 27 ? false : skip;
+        if (fps < 12) {
+          slowSince ??= now;
+          if (!slowShown && now - slowSince > 3000) {
+            slowShown = true;
+            setSlowTip(true);
+          }
+        } else slowSince = null;
+      }
+      tick++;
+
+      const lm = landmarkerRef.current;
+      if (lm && video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime && !(skip && tick % 2)) {
+        lastVideoTime = video.currentTime;
+        const res = lm.detectForVideo(video, now);
+        const f = coach.update(res.landmarks[0] ?? null, now, { width: video.videoWidth, height: video.videoHeight });
+        last = f;
+
+        const s = settingsRef.current;
+        if (s.voice) {
+          let say: string | null = null;
+          if (f.holdCue) say = speaker.next(f.holdCue, now, true);
+          else if (f.cue && f.cue.kind !== 'praise') say = speaker.next(f.cue.text, now);
+          if (say) speak(say, s.voiceRate);
+        }
+
+        const next: Ui = {
+          present: f.present,
+          score: f.score,
+          matched: f.matched,
+          cue: f.cue?.text ?? null,
+          cueKind: f.cue?.kind ?? null,
+          praise: f.praise,
+        };
+        const cueChanged = next.cue !== lastUi.cue || next.matched !== lastUi.matched || next.present !== lastUi.present;
+        if (cueChanged || (now - lastUiAt > 100 && next.score !== lastUi.score)) {
+          lastUi = next;
+          lastUiAt = now;
+          setUi(next);
+        }
+      }
+
+      if (video.videoWidth && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx || !canvas.width) return;
+      const cover = Math.max(canvas.clientWidth / canvas.width, canvas.clientHeight / canvas.height) || 1;
+      const target = last?.matched ? 0 : 1;
+      ghostAlpha = reduced ? target : ghostAlpha + (target - ghostAlpha) * 0.08;
+      drawFrame(ctx, last, {
+        scale: 1 / cover,
+        showGhost: settingsRef.current.showGhost,
+        ghostAlpha,
+        reducedMotion: reduced,
+        tMs: now,
+      });
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      stopSpeaking();
+    };
+  }, [coach, speaker]);
+
+  // Keyboard: M mute, ←/→ change pose, Esc back.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      const t = e.target as HTMLElement | null;
+      if (t && ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName)) return;
+      const p = propsRef.current;
+      if (e.key === 'm' || e.key === 'M') p.onSettings({ ...p.settings, voice: !p.settings.voice });
+      else if (e.key === 'ArrowLeft' && p.hasPrev) p.onPrev();
+      else if (e.key === 'ArrowRight' && p.hasNext) p.onNext();
+      else if (e.key === 'Escape') p.onBack();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  let banner: string;
+  if (model.status === 'loading') banner = 'Getting your coach ready…';
+  else if (model.status !== 'ready') banner = 'Coach unavailable';
+  else banner = ui.cue ?? (ui.present ? 'Match the outline' : 'Step into the frame');
+
+  return (
+    <main className="coach">
+      <div className={`stage ${mirrored ? 'is-mirrored' : ''}`}>
+        <video ref={videoRef} playsInline muted autoPlay aria-label="Live camera preview" />
+        <canvas ref={canvasRef} aria-hidden="true" />
+      </div>
+
+      <header className="coach__top chrome">
+        <button className="icon-btn" onClick={props.onBack} aria-label="Back to poses">
+          <IconBack />
+        </button>
+        <div className="coach__title">
+          <span className="coach__name">{pose.name}</span>
+          <div className="segmented segmented--dark" role="radiogroup" aria-label="Shot type">
+            {(Object.keys(SHOT_LABEL) as ShotMode[]).map((m) => (
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>
+                {SHOT_LABEL[m]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button
+          className="icon-btn"
+          onClick={() => props.onSettings({ ...settings, voice: !settings.voice })}
+          aria-label={settings.voice ? 'Mute voice (M)' : 'Unmute voice (M)'}
+          aria-pressed={!settings.voice}
+        >
+          {settings.voice ? <IconSpeaker /> : <IconMuted />}
+        </button>
+        <button className="icon-btn" onClick={props.onOpenSettings} aria-label="Settings">
+          <IconGear />
+        </button>
+      </header>
+
+      <div className={`coach__cue chrome cue--${ui.matched ? 'good' : ui.cueKind ?? 'none'}`} role="status" aria-live="polite">
+        <span className="cue__text">{banner}</span>
+        {ui.praise && !ui.matched && <span className="cue__praise">{ui.praise}</span>}
+      </div>
+
+      <div className="coach__score">
+        <ScoreRing score={model.status === 'ready' ? ui.score : null} />
+      </div>
+
+      {model.status === 'loading' && (
+        <div className="coach__loading chrome" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(model.progress * 100)} aria-label="Loading the pose coach">
+          <div className="bar">
+            <i style={{ width: `${Math.round(model.progress * 100)}%` }} />
+          </div>
+          <p>
+            <IconShield width={16} height={16} /> Runs on your device — nothing is uploaded.
+          </p>
+        </div>
+      )}
+      {(model.status === 'missing' || model.status === 'error') && (
+        <div className="coach__panel chrome" role="alert">
+          <h2>The coach couldn’t start</h2>
+          {model.status === 'missing' ? (
+            <p>
+              The pose model file is missing.
+              {import.meta.env.DEV && (
+                <>
+                  {' '}
+                  Run <code>scripts/fetch-model.sh</code> to add <code>apps/web/public/models/pose_landmarker_lite.task</code>, then reload.
+                </>
+              )}
+            </p>
+          ) : (
+            <p>{model.message}. Check your connection and reload.</p>
+          )}
+          <button className="btn btn--primary" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        </div>
+      )}
+      {slowTip && (
+        <div className="coach__toast chrome" role="status">
+          Tracking is slow on this device. Closing other tabs can help.
+          <button className="icon-btn" onClick={() => setSlowTip(false)} aria-label="Dismiss">
+            ×
+          </button>
+        </div>
+      )}
+
+      <footer className="coach__bottom chrome">
+        <button className="icon-btn icon-btn--lg" onClick={props.onPrev} disabled={!props.hasPrev} aria-label="Previous pose (←)">
+          <IconBack />
+        </button>
+        <button
+          className={`coach__ref ${bigThumb ? 'is-big' : ''}`}
+          onClick={() => setBigThumb((b) => !b)}
+          aria-label={bigThumb ? 'Shrink reference pose' : 'Enlarge reference pose'}
+          aria-expanded={bigThumb}
+        >
+          <PoseThumb pose={pose} size={bigThumb ? 180 : 64} />
+          {bigThumb && (
+            <ul className="coach__tips">
+              {pose.tips.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
+        </button>
+        <button className="icon-btn icon-btn--lg" onClick={props.onNext} disabled={!props.hasNext} aria-label="Next pose (→)">
+          <IconNext />
+        </button>
+      </footer>
+    </main>
+  );
+}
