@@ -17,6 +17,14 @@ export interface PostureCandidate {
   direction: Direction;
   /** Weighted miss w·(1 − s). */
   miss: number;
+  /** Wording chosen from the actual values (FeatureDef.cue); replaces the low/high text. */
+  variant?: string;
+  text?: string;
+}
+
+/** Dwell key: one per feature and wording. */
+export function candidateKey(c: Pick<PostureCandidate, 'id' | 'direction' | 'variant'>): string {
+  return `${c.id}:${c.variant ?? c.direction}`;
 }
 
 export interface Cue {
@@ -31,8 +39,8 @@ export function cueText(id: FeatureId, direction: Direction): string {
   return direction === 'low' ? def.low : def.high;
 }
 
-export function postureCue(c: Pick<PostureCandidate, 'id' | 'direction'>): Cue {
-  return { key: `${c.id}:${c.direction}`, text: cueText(c.id, c.direction), kind: 'posture', featureId: c.id };
+export function postureCue(c: Pick<PostureCandidate, 'id' | 'direction' | 'variant' | 'text'>): Cue {
+  return { key: candidateKey(c), text: c.text ?? cueText(c.id, c.direction), kind: 'posture', featureId: c.id };
 }
 
 /** Largest weighted miss wins; ties keep the first. */
@@ -60,7 +68,7 @@ export class CuePicker {
     }
     const next = postureCue(top);
     const currentStillOpen =
-      this.current !== null && cands.some((c) => c.miss > 0 && `${c.id}:${c.direction}` === this.current?.key);
+      this.current !== null && cands.some((c) => c.miss > 0 && candidateKey(c) === this.current?.key);
     if (!this.current || !currentStillOpen) {
       this.current = next;
       this.pendingKey = null;

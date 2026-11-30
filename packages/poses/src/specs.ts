@@ -17,9 +17,9 @@ export const CORE_SPECS: PoseSpec[] = [
     shot: 'full',
     difficulty: 1,
     tier: 'free',
-    tips: ['Arms loose by your sides', 'Small tilt of the head'],
-    skeleton: { leftUpperArm: 14, leftForearm: 8, rightUpperArm: 14, rightForearm: 8, headTilt: 5, shoulderTilt: 3 },
-    score: { leftElbow: { tol: 15 }, rightElbow: { tol: 15 }, headTilt: { w: 0.8, tol: 8 }, torsoLean: { w: 0.8, tol: 10 } },
+    tips: ['Shift your weight onto your right leg', 'Soften your left knee and tilt your head'],
+    skeleton: { leftUpperArm: 14, leftForearm: 8, rightUpperArm: 14, rightForearm: 8, headTilt: 9, shoulderTilt: -5, hipTilt: 8, leftThigh: -5, leftShin: 14 },
+    score: { hipTilt: { w: 2.5, tol: 3 }, leftKnee: { w: 1.5, tol: 6 }, headTilt: { w: 1, tol: 4 }, shoulderTilt: { w: 1, tol: 3 }, leftElbow: { w: 0.5, tol: 15 }, rightElbow: { w: 0.5, tol: 15 } },
   },
   {
     id: 'headshot-classic',
@@ -29,8 +29,8 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 1,
     tier: 'free',
     tips: ['Shoulders relaxed and level', 'Chin slightly forward and down'],
-    skeleton: { leftUpperArm: 8, leftForearm: 4, rightUpperArm: 8, rightForearm: 4, headTilt: 4, chinDrop: 30 },
-    score: { shoulderTilt: { tol: 6 }, headTilt: { w: 0.8, tol: 8 }, chinDrop: { w: 0.8, tol: 15 }, torsoLean: { w: 0.8 } },
+    skeleton: { leftUpperArm: 8, leftForearm: 4, rightUpperArm: 8, rightForearm: 4, headTilt: 8, chinDrop: 40, shoulderTilt: 7 },
+    score: { chinDrop: { w: 2, tol: 6 }, shoulderTilt: { w: 1.2, tol: 3 }, headTilt: { w: 1, tol: 4 }, headTurn: { w: 0.8, tol: 8 }, leftElbow: { w: 0.5, tol: 15 }, rightElbow: { w: 0.5, tol: 15 }, torsoLean: { w: 0.5 } },
   },
   {
     id: 'selfie-soft-tilt',
@@ -40,8 +40,8 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 1,
     tier: 'free',
     tips: ['Hold the phone just above eye level', 'Tilt your head a little'],
-    skeleton: { headTilt: 9, chinDrop: 32 },
-    score: { headTilt: { tol: 8 }, chinDrop: { w: 0.8, tol: 15 }, shoulderTilt: { w: 0.6, tol: 10 }, headTurn: { w: 0.6, tol: 15 } },
+    skeleton: { headTilt: 12, chinDrop: 32 },
+    score: { headTilt: { w: 2.5, tol: 4 }, shoulderTilt: { w: 2, tol: 4 }, headTurn: { w: 1, tol: 8 }, chinDrop: { w: 0.6, tol: 8 } },
   },
 
   // ───────────── Full body ─────────────
@@ -54,7 +54,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Weight on the back leg', 'Soft bend in the front knee'],
     skeleton: { lean: 8, shoulderTilt: -4, rightUpperArm: 22, rightForearm: -50, leftThigh: -8, leftShin: 10 },
-    score: { rightElbow: { w: 1 }, leftKnee: { w: 1 }, shoulderTilt: { w: 1.2, tol: 6 }, torsoLean: { w: 1 } },
+    score: { torsoLean: { w: 2, tol: 3 }, rightElbow: { w: 1.2 }, leftElbow: { w: 1.2 }, leftKnee: { w: 1 }, shoulderTilt: { w: 0.8, tol: 4 } },
   },
   {
     id: 'city-hands-in-pockets',
@@ -65,7 +65,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Thumbs out of the pockets', 'Shoulders back and down'],
     skeleton: { leftUpperArm: 18, leftForearm: -35, rightUpperArm: 18, rightForearm: -35, headTilt: -3 },
-    score: { leftElbow: {}, rightElbow: {}, shoulderTilt: { w: 0.8, tol: 8 }, torsoLean: { w: 0.8 } },
+    score: { leftElbow: { w: 1.5 }, rightElbow: { w: 1.5 }, leftThigh: { w: 1.5, tol: 4 }, shoulderTilt: { w: 0.8, tol: 4 }, torsoLean: { w: 0.8, tol: 4 } },
   },
   {
     id: 'casual-hand-on-hip',
@@ -76,7 +76,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Elbow points out to the side', 'Other arm relaxed'],
     skeleton: { leftUpperArm: 45, leftForearm: -55, rightUpperArm: 10, rightForearm: 5, headTilt: 5, hipTilt: 3 },
-    score: { leftElbow: { w: 1.2 }, leftShoulder: { w: 1 }, headTilt: { w: 0.6, tol: 8 }, torsoLean: { w: 0.8 } },
+    score: { leftElbow: { w: 1.5 }, leftShoulder: { w: 1.2 }, rightElbow: { w: 1, tol: 15 }, headTilt: { w: 0.6, tol: 5 }, torsoLean: { w: 0.8, tol: 4 } },
   },
   {
     id: 'fitness-power-stance',
@@ -96,9 +96,9 @@ export const CORE_SPECS: PoseSpec[] = [
     shot: 'full',
     difficulty: 2,
     tier: 'pro',
-    tips: ['Cross one foot slightly in front', 'Let your arms swing a little'],
-    skeleton: { leftThigh: -10, leftShin: 6, rightThigh: 6, rightShin: -3, leftUpperArm: 16, rightUpperArm: 4, hipTilt: 4 },
-    score: { leftThigh: {}, leftKnee: { w: 0.8 }, hipTilt: { w: 0.8, tol: 8 }, leftElbow: { w: 0.6 } },
+    tips: ['Cross your left foot in front, like a runway step', 'Soft front knee, hips loose'],
+    skeleton: { leftThigh: -16, leftShin: 12, rightThigh: 5, rightShin: -2, hipTilt: -6, shoulderTilt: 4, leftUpperArm: 16, rightUpperArm: 4 },
+    score: { leftThigh: { w: 2.5, tol: 4 }, leftKnee: { w: 1.5, tol: 8 }, hipTilt: { w: 1.5, tol: 3 }, shoulderTilt: { w: 0.6, tol: 4 }, rightElbow: { w: 0.8, tol: 15 }, torsoLean: { w: 0.8, tol: 4 } },
   },
   {
     id: 'travel-look-back',
@@ -110,7 +110,7 @@ export const CORE_SPECS: PoseSpec[] = [
     facing: 'three-quarter',
     tips: ['Turn your body away a little', 'Look back toward the camera'],
     skeleton: { headTurn: -38, shoulderTilt: 6, rightUpperArm: 12, leftUpperArm: 6 },
-    score: { headTurn: { w: 1.2, tol: 15 }, shoulderTilt: { w: 1, tol: 8 }, torsoLean: { w: 0.6 } },
+    score: { headTurn: { w: 2.5, tol: 10 }, shoulderTilt: { w: 1, tol: 4 }, torsoLean: { w: 0.6, tol: 4 } },
   },
   {
     id: 'beach-arms-up',
@@ -121,7 +121,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Reach high and wide', 'Chin up toward the sky'],
     skeleton: { leftUpperArm: 150, leftForearm: 168, rightUpperArm: 150, rightForearm: 168, chinDrop: 15 },
-    score: { leftShoulder: { w: 1.2 }, rightShoulder: { w: 1.2 }, leftElbow: { w: 0.8 }, rightElbow: { w: 0.8 } },
+    score: { leftShoulder: { w: 1.2 }, rightShoulder: { w: 1.2 }, leftElbow: { w: 0.8 }, rightElbow: { w: 0.8 }, leftThigh: { w: 1, tol: 8 }, rightThigh: { w: 1, tol: 8 } },
   },
   {
     id: 'date-hair-touch',
@@ -131,8 +131,8 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 2,
     tier: 'pro',
     tips: ['Fingers light in your hair', 'Head tilts toward the raised arm'],
-    skeleton: { rightUpperArm: 125, rightForearm: -150, headTilt: -7, hipTilt: -4, leftUpperArm: 10 },
-    score: { rightShoulder: { w: 1.2 }, rightElbow: { w: 1 }, headTilt: { w: 0.8, tol: 8 }, hipTilt: { w: 0.6, tol: 8 } },
+    skeleton: { rightUpperArm: 125, rightForearm: -150, headTilt: -10, hipTilt: -6, leftUpperArm: 10 },
+    score: { rightShoulder: { w: 1.2 }, rightElbow: { w: 1 }, headTilt: { w: 1.5, tol: 4 }, hipTilt: { w: 1, tol: 3 } },
   },
   {
     id: 'events-crossed-legs',
@@ -141,9 +141,9 @@ export const CORE_SPECS: PoseSpec[] = [
     shot: 'full',
     difficulty: 2,
     tier: 'pro',
-    tips: ['Cross the front foot over', 'Hands loosely together'],
-    skeleton: { leftThigh: -12, leftShin: -6, rightThigh: 5, leftUpperArm: 12, leftForearm: -40, rightUpperArm: 12, rightForearm: -40 },
-    score: { leftThigh: { w: 1.2 }, leftElbow: { w: 0.8 }, rightElbow: { w: 0.8 }, hipTilt: { w: 0.6, tol: 8 } },
+    tips: ['Cross your left foot over the right', 'Hands loosely clasped in front'],
+    skeleton: { leftThigh: -18, leftShin: -4, rightThigh: 5, leftUpperArm: 10, leftForearm: -70, rightUpperArm: 10, rightForearm: -70 },
+    score: { leftThigh: { w: 2, tol: 5 }, leftElbow: { w: 1 }, rightElbow: { w: 1 }, hipTilt: { w: 0.6, tol: 4 } },
   },
   {
     id: 'sitting-chair-relaxed',
@@ -154,7 +154,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Sit tall at the front of the seat', 'Hands rest on your knees'],
     skeleton: { leftThighScale: 0.45, rightThighScale: 0.45, leftThigh: 20, rightThigh: 20, leftUpperArm: 12, leftForearm: 10, rightUpperArm: 12, rightForearm: 10 },
-    score: { legRatio: { w: 1.4 }, torsoLean: { w: 0.8 }, shoulderTilt: { w: 0.6, tol: 8 } },
+    score: { legRatio: { w: 1.4 }, leftThigh: { w: 1.2, tol: 8 }, rightThigh: { w: 1.2, tol: 8 }, torsoLean: { w: 0.8, tol: 4 }, shoulderTilt: { w: 0.6, tol: 4 } },
   },
   {
     id: 'sitting-steps-elbows',
@@ -230,8 +230,8 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 2,
     tier: 'pro',
     tips: ['Hand flat above your eyes', 'Look out at the horizon'],
-    skeleton: { rightUpperArm: 115, rightForearm: -125, headTurn: 12, leftUpperArm: 10, hipTilt: 3 },
-    score: { rightShoulder: { w: 1.2 }, rightElbow: { w: 1 }, headTurn: { w: 0.6, tol: 15 } },
+    skeleton: { rightUpperArm: 115, rightForearm: -125, headTurn: 20, leftUpperArm: 10, hipTilt: 3 },
+    score: { rightShoulder: { w: 1.2 }, rightElbow: { w: 1 }, headTurn: { w: 1.5, tol: 8 } },
   },
   {
     id: 'events-toast',
@@ -288,8 +288,8 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     facing: 'three-quarter',
     tips: ['Turn your shoulders away a little', 'Face back toward the camera'],
-    skeleton: { headTurn: -28, shoulderTilt: 6, chinDrop: 30, leftUpperArm: 8, rightUpperArm: 8 },
-    score: { headTurn: { w: 1.2, tol: 12 }, shoulderTilt: { w: 1, tol: 6 }, chinDrop: { w: 0.6, tol: 15 } },
+    skeleton: { headTurn: -28, shoulderTilt: -6, chinDrop: 30, leftUpperArm: 8, rightUpperArm: 8 },
+    score: { headTurn: { w: 2, tol: 8 }, shoulderTilt: { w: 1, tol: 4 }, chinDrop: { w: 0.6, tol: 10 } },
   },
   {
     id: 'city-coffee-cup',
@@ -323,8 +323,8 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 2,
     tier: 'pro',
     tips: ['Lower your chin a touch', 'Look up into the lens'],
-    skeleton: { chinDrop: 42, headTurn: 14, headTilt: 3 },
-    score: { chinDrop: { w: 1.2, tol: 10 }, headTurn: { w: 0.8, tol: 12 }, headTilt: { w: 0.6, tol: 8 } },
+    skeleton: { chinDrop: 45, headTurn: 14, headTilt: 3 },
+    score: { chinDrop: { w: 2, tol: 6 }, headTurn: { w: 1.2, tol: 6 }, headTilt: { w: 0.6, tol: 5 } },
   },
   {
     id: 'selfie-side-glance',
@@ -335,7 +335,7 @@ export const CORE_SPECS: PoseSpec[] = [
     tier: 'pro',
     tips: ['Turn your head away', 'Eyes back to the camera'],
     skeleton: { headTurn: -32, headTilt: -4, chinDrop: 28 },
-    score: { headTurn: { w: 1.2, tol: 12 }, headTilt: { w: 0.6, tol: 8 }, chinDrop: { w: 0.6, tol: 15 } },
+    score: { headTurn: { w: 2, tol: 8 }, headTilt: { w: 0.6, tol: 5 }, chinDrop: { w: 0.6, tol: 8 } },
   },
   {
     id: 'selfie-shoulder-up',
@@ -345,7 +345,7 @@ export const CORE_SPECS: PoseSpec[] = [
     difficulty: 1,
     tier: 'pro',
     tips: ['Raise your left shoulder', 'Lean your head toward it'],
-    skeleton: { shoulderTilt: -9, headTilt: 10, chinDrop: 30 },
-    score: { shoulderTilt: { w: 1.2, tol: 6 }, headTilt: { w: 1, tol: 8 }, chinDrop: { w: 0.6, tol: 15 } },
+    skeleton: { shoulderTilt: -12, headTilt: 10, chinDrop: 30 },
+    score: { shoulderTilt: { w: 2, tol: 4 }, headTilt: { w: 1.2, tol: 4 }, chinDrop: { w: 0.6, tol: 8 } },
   },
 ];

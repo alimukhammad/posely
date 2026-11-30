@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import { authorPose, BANNED_WORDS, createCoach, ghostToLandmarks } from '@posely/pose-engine';
+import { authorPose, BANNED_WORDS, buildSkeleton, createCoach, ghostToLandmarks, MATCH_OFF, normalizeGhost, type Landmark, type Pose } from '@posely/pose-engine';
 import core from '../data/core.json';
 import schema from '../schema.json';
 import { CORE_SPECS } from '../src/specs';
@@ -48,14 +48,50 @@ describe('core pose pack', () => {
     expect(f.matched).toBe(true);
   });
 
-  it('poses differ enough to be told apart', () => {
-    const full = POSES.filter((p) => p.shot === 'full');
-    const a = full[0]!;
-    const b = full.find((p) => p.id === 'beach-arms-up')!;
-    const coach = createCoach({ pose: b });
-    let f = coach.update(ghostToLandmarks(a.ghost), 0, { width: 1000, height: 1000 });
-    for (let i = 1; i < 30; i++) f = coach.update(ghostToLandmarks(a.ghost), i * 33, { width: 1000, height: 1000 });
-    expect(f.score).toBeLessThan(60);
+  // Distinctness (code review 2026-11-30): before this test, standing normally
+  // scored "Perfect" on 8 poses and 27 same-shot pairs matched each other.
+  const SQUARE = { width: 1000, height: 1000 };
+  const pointsOf = (pose: Pose) => Object.keys(pose.ghost).map(Number);
+  const scoreAfter = (pose: Pose, lms: Landmark[], frames = 45) => {
+    const coach = createCoach({ pose });
+    let f = coach.update(lms, 0, SQUARE);
+    for (let i = 1; i < frames; i++) f = coach.update(lms, i * 33, SQUARE);
+    return f;
+  };
+
+  it.each(POSES.map((p) => [p.id, p] as const))('%s: standing normally does not count as this pose', (_id, pose) => {
+    const neutral = ghostToLandmarks(normalizeGhost(buildSkeleton({}), pointsOf(pose)));
+    const f = scoreAfter(pose, neutral);
+    expect(f.matched).toBe(false);
+    expect(f.score ?? 0).toBeLessThan(MATCH_OFF);
+  });
+
+  it('no pose counts as another pose of the same shot type', () => {
+    const clashes: string[] = [];
+    for (const p of POSES) {
+      for (const q of POSES) {
+        if (p === q || p.shot !== q.shot) continue;
+        const f = scoreAfter(p, ghostToLandmarks(q.ghost));
+        if (f.matched || (f.score ?? 0) >= MATCH_OFF) clashes.push(`doing ${q.id} scores ${f.score} on ${p.id}`);
+      }
+    }
+    expect(clashes).toEqual([]);
+  });
+
+  it('every pose still matches with realistic tracking noise', () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    const sigma = 0.005; // ±0.5% of the frame per landmark per frame
+    for (const pose of POSES) {
+      const base = ghostToLandmarks(pose.ghost);
+      const coach = createCoach({ pose });
+      let f = coach.update(base, 0, SQUARE);
+      for (let i = 1; i < 90; i++) {
+        f = coach.update(base.map((l) => ({ ...l, x: l.x + gauss() * sigma, y: l.y + gauss() * sigma })), i * 33, SQUARE);
+      }
+      expect(f.matched, pose.id).toBe(true);
+    }
   });
 });
 

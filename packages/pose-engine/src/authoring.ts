@@ -25,8 +25,11 @@ const GHOST_POINTS: Record<ShotMode, readonly number[]> = {
 
 /** Automatic checks (Tech spec §4): shoulders + forearms on body poses, leg ratio on full body. */
 const AUTO: Record<ShotMode, Partial<Record<FeatureId, number>>> = {
-  full: { leftShoulder: 0.6, rightShoulder: 0.6, leftForearm: 0.6, rightForearm: 0.6, legRatio: 0.8 },
-  half: { leftShoulder: 0.6, rightShoulder: 0.6, leftForearm: 0.6, rightForearm: 0.6 },
+  // Low weights: they catch a raised arm or a seated pose without drowning out
+  // the few features that define each pose. legRatio is higher because
+  // sitting vs standing is otherwise invisible from the front.
+  full: { leftShoulder: 0.5, rightShoulder: 0.5, leftForearm: 0.5, rightForearm: 0.5, legRatio: 1.2 },
+  half: { leftShoulder: 0.5, rightShoulder: 0.5, leftForearm: 0.5, rightForearm: 0.5 },
   selfie: {},
 };
 

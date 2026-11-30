@@ -1,5 +1,5 @@
 import { CuePicker, HOLD_IT, PRAISE_PERFECT, praiseFor, type Cue, type PostureCandidate } from './cues';
-import { computeFeature, featureDiff, FEATURES, type FeatureDef } from './features';
+import { computeFeature, featureDiff, featureMiss, FEATURES, type FeatureDef } from './features';
 import { FramingTracker, type Framing } from './framing';
 import { alignGhost } from './ghost';
 import { dist } from './geometry';
@@ -128,7 +128,8 @@ export function createCoach(opts: { pose: Pose; mode?: ShotMode }): Coach {
       const t = pose.targets[def.id];
       if (!t) continue;
       const w = t.w ?? 1;
-      const tol = effectiveTol(t, pose.facing);
+      const miss = featureMiss(def);
+      const tol = effectiveTol(t, pose.facing, miss);
       totalW += w;
       const cur = computeFeature(def, points);
       if (cur === undefined) {
@@ -138,10 +139,14 @@ export function createCoach(opts: { pose: Pose; mode?: ShotMode }): Coach {
       visibleW += w;
       const diff = featureDiff(def, cur, t.deg);
       const err = Math.abs(diff);
-      const s = featureScore(err, tol);
+      const s = featureScore(err, tol, miss);
       scored.push({ w, s });
-      results.push({ id: def.id, target: t.deg, current: cur, diff, tol, w, s, state: classify(err, tol) });
-      if (err > tol) cands.push({ id: def.id, direction: diff < 0 ? 'low' : 'high', miss: w * (1 - s) });
+      results.push({ id: def.id, target: t.deg, current: cur, diff, tol, w, s, state: classify(err, tol, miss) });
+      if (err > tol) {
+        const cand: PostureCandidate = { id: def.id, direction: diff < 0 ? 'low' : 'high', miss: w * (1 - s) };
+        if (def.cue) Object.assign(cand, def.cue(cur, t.deg));
+        cands.push(cand);
+      }
     }
     const rawScore = totalW > 0 && visibleW / totalW >= MIN_VISIBLE_WEIGHT ? weightedScore(scored) : null;
     const { score, matched, events } = tracker.update(rawScore, tMs);

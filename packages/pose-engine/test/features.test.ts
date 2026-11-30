@@ -67,4 +67,11 @@ describe('features', () => {
     expect(featureDiff(FEATURES.leftForearm, 175, -175)).toBe(-10);
     expect(featureDiff(FEATURES.leftElbow, 175, 5)).toBe(170);
   });
+
+  it('torso lean is signed: leaning the other way is a different value', () => {
+    const left = computeAll(pts({ lean: 8 })).torsoLean ?? 0;
+    const right = computeAll(pts({ lean: -8 })).torsoLean ?? 0;
+    expect(left).toBeCloseTo(8, 1);
+    expect(right).toBeCloseTo(-8, 1);
+  });
 });

@@ -14,7 +14,12 @@ echo "Downloading $URL"
 curl -fL --retry 3 -o "$DEST.part" "$URL"
 mv "$DEST.part" "$DEST"
 
-SHA="$(shasum -a 256 "$DEST" | awk '{print $1}')"
+# shasum ships with macOS; most Linux build images (e.g. Vercel, Netlify) have sha256sum.
+if command -v shasum >/dev/null 2>&1; then
+  SHA="$(shasum -a 256 "$DEST" | awk '{print $1}')"
+else
+  SHA="$(sha256sum "$DEST" | awk '{print $1}')"
+fi
 SIZE="$(wc -c < "$DEST" | tr -d ' ')"
 echo "Saved $DEST ($SIZE bytes)"
 echo "SHA-256: $SHA"

@@ -1,7 +1,21 @@
-import { angleAt, dist, limbDir, mid, tilt, toDeg, wrapDeg } from './geometry';
+import { angleAt, dist, limbDir, mid, tilt, toDeg, toRad, wrapDeg } from './geometry';
 import type { FeatureId, Pt, ShotMode } from './types';
 
 export type FeatureKind = 'angle' | 'dir' | 'tilt' | 'lean' | 'ratio';
+
+/**
+ * Error that scores zero, per kind. Joint angles span 0–180°, so 45° is a
+ * clear miss; tilts and leans rarely exceed ±15°, and the ×100 ratios move by
+ * tens of units, so the same 45° would let almost any tilt pass.
+ */
+export const MISS_BY_KIND: Readonly<Record<FeatureKind, number>> = { angle: 45, dir: 45, tilt: 20, lean: 20, ratio: 30 };
+
+/** A cue chosen from the actual values (used when "too low / too high" is not enough). */
+export interface CueChoice {
+  /** Stable id for this wording, used for the 600 ms dwell. */
+  variant: string;
+  text: string;
+}
 
 export interface FeatureDef {
   id: FeatureId;
@@ -19,6 +33,30 @@ export interface FeatureDef {
   /** Cue when the current value is above the target. */
   high: string;
   compute: (p: (i: number) => Pt) => number;
+  /** Optional cue from the current and target values; overrides low/high. */
+  cue?: (current: number, target: number) => CueChoice;
+}
+
+/** Error that scores zero for this feature. */
+export function featureMiss(def: FeatureDef): number {
+  return MISS_BY_KIND[def.kind];
+}
+
+/**
+ * Forearm cue from where the hand actually needs to go. A signed direction
+ * alone cannot say "up" or "down": for a hand that belongs on the hip (−55°)
+ * a hanging arm (0°) is "too high" numerically but the hand must go up and in.
+ */
+function handCue(side: 'left' | 'right'): (current: number, target: number) => CueChoice {
+  return (current, target) => {
+    const down = Math.cos(toRad(current)) - Math.cos(toRad(target)); // > 0: hand lower than target
+    const out = Math.sin(toRad(current)) - Math.sin(toRad(target)); // > 0: hand farther out than target
+    // Up/down reads more naturally, so it wins near-ties (e.g. hanging → straight out).
+    if (Math.abs(down) >= 0.9 * Math.abs(out)) {
+      return down > 0 ? { variant: 'up', text: `Raise your ${side} hand` } : { variant: 'down', text: `Lower your ${side} hand` };
+    }
+    return out > 0 ? { variant: 'in', text: `Bring your ${side} hand in` } : { variant: 'out', text: `Move your ${side} hand out` };
+  };
 }
 
 const ALL: readonly ShotMode[] = ['full', 'half', 'selfie'];
@@ -89,6 +127,7 @@ function sided(side: Side): FeatureDef[] {
       low: `Raise your ${S} hand`,
       high: `Lower your ${S} hand`,
       compute: (p) => limbDir(p(j.elbow), p(j.wrist), side),
+      cue: handCue(side),
     },
     {
       id: `${S}Thigh` as FeatureId,
@@ -97,8 +136,9 @@ function sided(side: Side): FeatureDef[] {
       joints: [j.knee],
       arrow: [j.knee],
       modes: FULL,
-      low: `Lift your ${S} knee`,
-      high: `Lower your ${S} knee`,
+      // From the front a knee lift is invisible; this direction is in/out across the body.
+      low: `Move your ${S} knee out`,
+      high: `Bring your ${S} knee in`,
       compute: (p) => limbDir(p(j.hip), p(j.knee), side),
     },
   ];
@@ -145,12 +185,14 @@ const CENTER: FeatureDef[] = [
     joints: [11, 12],
     arrow: [11, 12],
     modes: BODY,
-    low: 'Lean in slightly',
-    high: 'Stand a bit taller',
+    // Signed: positive = shoulders toward the user's left. Unsigned, leaning
+    // the wrong way scored as well as the right way.
+    low: 'Lean a little to your left',
+    high: 'Lean a little to your right',
     compute: (p) => {
       const s = mid(p(11), p(12));
       const h = mid(p(23), p(24));
-      return Math.abs(toDeg(Math.atan2(s.x - h.x, h.y - s.y)));
+      return toDeg(Math.atan2(s.x - h.x, h.y - s.y));
     },
   },
   {
