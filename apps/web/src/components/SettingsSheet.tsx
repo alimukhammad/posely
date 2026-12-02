@@ -37,11 +37,12 @@ export function SettingsSheet({ settings, onChange, onClose }: Props) {
         </label>
         <Toggle label="Mirror front camera" checked={settings.mirror} onChange={(mirror) => set({ mirror })} />
         <Toggle label="Show ghost outline" checked={settings.showGhost} onChange={(showGhost) => set({ showGhost })} />
+        <Toggle label="Auto photo: 2 shots at 95+" checked={settings.autoPhoto} onChange={(autoPhoto) => set({ autoPhoto })} />
         <section className="settings__privacy">
           <h3>Privacy</h3>
           <p>
-            Pose tracking runs entirely on this device. Camera frames, body points and photos are never uploaded or
-            stored. Posely keeps only your settings and a yes/no age check in this browser.
+            Pose tracking runs entirely on this device. Camera frames, body points and photos are never uploaded.
+            Photos you take are saved only to this device. Posely keeps only your settings and a yes/no age check in this browser.
           </p>
           <button
             className="btn btn--ghost"

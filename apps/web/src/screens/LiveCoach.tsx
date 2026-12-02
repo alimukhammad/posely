@@ -5,7 +5,9 @@ import { IconBack, IconGear, IconMuted, IconNext, IconShield, IconSpeaker } from
 import { PoseThumb } from '../components/PoseThumb';
 import { ScoreRing } from '../components/ScoreRing';
 import { CameraError, isFrontCamera, openCamera, stopStream, type CameraErrorKind } from '../lib/camera';
+import { AutoShutter } from '../lib/autoShutter';
 import { drawFrame } from '../lib/draw';
+import { canShareToPhotos, grabFrame, photoName, savePhoto, sharePhotos } from '../lib/photo';
 import { loadPoseLandmarker, ModelMissingError } from '../lib/poseLandmarker';
 import type { Settings } from '../lib/settings';
 import { speak, stopSpeaking } from '../lib/speech';
@@ -48,6 +50,7 @@ export function LiveCoach(props: Props) {
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const coach = useMemo(() => createCoach({ pose }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const speaker = useMemo(() => new CueSpeaker(), []);
+  const shutter = useMemo(() => new AutoShutter(), []);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const propsRef = useRef(props);
@@ -62,16 +65,32 @@ export function LiveCoach(props: Props) {
   const [hidden, setHidden] = useState(() => document.hidden);
   const [slowTip, setSlowTip] = useState(false);
   const [bigThumb, setBigThumb] = useState(false);
+  const [holdProgress, setHoldProgress] = useState<number | null>(null);
+  const [flashKey, setFlashKey] = useState(0);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  // Phones: photos wait here for a tap on "Save to Photos" (browsers open the share sheet only after a tap).
+  const [pendingPhotos, setPendingPhotos] = useState<File[] | null>(null);
+  const shareMode = useMemo(() => canShareToPhotos(), []);
+  const shareModeRef = useRef(shareMode);
 
   const facing = mode === 'selfie' ? 'user' : 'environment';
   const mirrored = settings.mirror && front;
+  const mirroredRef = useRef(mirrored);
+  mirroredRef.current = mirrored;
 
   // Pose and mode changes.
   useEffect(() => {
     coach.setPose(pose);
     setMode(pose.shot);
     speaker.reset();
-  }, [pose, coach, speaker]);
+    shutter.reset();
+    setHoldProgress(null);
+  }, [pose, coach, speaker, shutter]);
+  useEffect(() => {
+    if (!photoMsg) return;
+    const id = setTimeout(() => setPhotoMsg(null), 3000);
+    return () => clearTimeout(id);
+  }, [photoMsg]);
   useEffect(() => coach.setMode(mode), [mode, coach]);
   useEffect(() => {
     if (!settings.voice) stopSpeaking();
@@ -146,6 +165,32 @@ export function LiveCoach(props: Props) {
     let lastUiAt = 0;
     let lastUi: Ui = INITIAL_UI;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let lastHold: number | null = null;
+
+    // Clean photos straight from the camera (no skeleton), kept on the device only.
+    // Computers: downloaded automatically. Phones with a share sheet: held for "Save to Photos".
+    let burst: Promise<File>[] = [];
+    const takePhoto = (n: number, finished: boolean) => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (n === 1) burst = [];
+      const name = photoName(propsRef.current.pose.id, new Date(), n);
+      burst.push(grabFrame(video, mirroredRef.current).then((blob) => new File([blob], name, { type: 'image/jpeg' })));
+      if (!reduced) setFlashKey((k) => k + 1);
+      if (!finished) return;
+      const s = settingsRef.current;
+      if (s.voice) speak('Got it', s.voiceRate);
+      Promise.all(burst)
+        .then((files) => {
+          if (shareModeRef.current) {
+            setPendingPhotos(files);
+            return;
+          }
+          for (const f of files) savePhoto(f, f.name);
+          setPhotoMsg(files.length === 1 ? 'Photo saved to your device' : `${files.length} photos saved to your device`);
+        })
+        .catch(() => setPhotoMsg('Could not save the photo'));
+    };
 
     const loop = () => {
       if (stopped) return;
@@ -186,6 +231,20 @@ export function LiveCoach(props: Props) {
           if (f.holdCue) say = speaker.next(f.holdCue, now, true);
           else if (f.cue && f.cue.kind !== 'praise') say = speaker.next(f.cue.text, now);
           if (say) speak(say, s.voiceRate);
+        }
+
+        if (s.autoPhoto) {
+          const ev = shutter.update(f.score, f.present, now);
+          if (ev.holdProgress === 0 && s.voice) speak('Hold still', s.voiceRate);
+          const hold = ev.holdProgress === null ? null : Math.round(ev.holdProgress * 20) / 20;
+          if (hold !== lastHold) {
+            lastHold = hold;
+            setHoldProgress(hold);
+          }
+          if (ev.fire !== null) takePhoto(ev.fire, ev.finished);
+        } else if (lastHold !== null) {
+          lastHold = null;
+          setHoldProgress(null);
         }
 
         const next: Ui = {
@@ -229,7 +288,7 @@ export function LiveCoach(props: Props) {
       cancelAnimationFrame(raf);
       stopSpeaking();
     };
-  }, [coach, speaker]);
+  }, [coach, speaker, shutter]);
 
   // Keyboard: M mute, ←/→ change pose, Esc back.
   useEffect(() => {
@@ -327,6 +386,53 @@ export function LiveCoach(props: Props) {
           <button className="btn btn--primary" onClick={() => window.location.reload()}>
             Reload
           </button>
+        </div>
+      )}
+      {holdProgress !== null && (
+        <div className="coach__shutter chrome" role="status">
+          <span>Hold still — taking 2 photos</span>
+          <div className="bar" aria-hidden="true">
+            <i style={{ width: `${Math.round(holdProgress * 100)}%` }} />
+          </div>
+        </div>
+      )}
+      {flashKey > 0 && <div key={flashKey} className="coach__flash" aria-hidden="true" />}
+      {pendingPhotos && (
+        <div className="coach__save chrome" role="dialog" aria-label="Save your photos">
+          <span>{pendingPhotos.length === 1 ? 'Your photo is ready' : `${pendingPhotos.length} photos ready`}</span>
+          <div className="coach__save-actions">
+            <button
+              className="btn btn--primary"
+              onClick={async () => {
+                const files = pendingPhotos;
+                const r = await sharePhotos(files);
+                if (r === 'cancelled') return; // sheet closed: keep the photos and the button
+                if (r === 'failed') for (const f of files) savePhoto(f, f.name);
+                setPendingPhotos(null);
+                setPhotoMsg(r === 'shared' ? 'Done' : `${files.length} photos downloaded`);
+              }}
+            >
+              Save to Photos
+            </button>
+            <button
+              className="btn btn--ghost"
+              onClick={() => {
+                for (const f of pendingPhotos) savePhoto(f, f.name);
+                setPendingPhotos(null);
+                setPhotoMsg(`${pendingPhotos.length} photos downloaded`);
+              }}
+            >
+              Download
+            </button>
+            <button className="icon-btn" onClick={() => setPendingPhotos(null)} aria-label="Discard photos">
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+      {photoMsg && (
+        <div className="coach__toast coach__toast--photo chrome" role="status">
+          {photoMsg}
         </div>
       )}
       {slowTip && (

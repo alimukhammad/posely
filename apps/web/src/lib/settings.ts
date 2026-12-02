@@ -5,9 +5,11 @@ export interface Settings {
   voiceRate: number;
   mirror: boolean;
   showGhost: boolean;
+  /** Take 2 photos automatically when the score holds at 95+ for 1 second. */
+  autoPhoto: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { voice: true, voiceRate: 1.05, mirror: true, showGhost: true };
+export const DEFAULT_SETTINGS: Settings = { voice: true, voiceRate: 1.05, mirror: true, showGhost: true, autoPhoto: true };
 
 export function loadSettings(): Settings {
   return { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
