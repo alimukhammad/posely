@@ -1,11 +1,12 @@
-import { BODY_POINTS, BONES, type CoachFrame, type JointState, type Pt } from '@posely/pose-engine';
+import type { CoachFrame, JointState, Pose, Pt, ShotMode } from '@posely/pose-engine';
+import { nodeStates, placeGuide, RIG_BLUE, RIG_BONES, RIG_NODES, rigPoints, visibleNodes, type RigNode, type RigPoints } from './rig';
 
 export const COLORS: Record<JointState, string> = {
   good: '#2BD67B',
   close: '#FFC531',
   off: '#FF4D5E',
   unknown: '#9A98A3',
-  neutral: 'rgba(255,255,255,0.9)',
+  neutral: RIG_BLUE,
 };
 const INK = '#14131A';
 
@@ -16,115 +17,90 @@ export interface DrawOptions {
   ghostAlpha: number;
   reducedMotion: boolean;
   tMs: number;
+  /** Shot type: hides the legs for half body and the hips too for selfies. */
+  mode: ShotMode;
+  /** The pose's target, drawn in the middle of the screen while nobody is in view. */
+  guide?: Pose['ghost'];
 }
 
-const GHOST_BONES: readonly (readonly [number, number])[] = [...BONES, [7, 8]];
+type RigStyle = 'user' | 'ghost' | 'guide';
 
-function drawGhost(ctx: CanvasRenderingContext2D, ghost: (Pt | null)[], o: DrawOptions): void {
-  if (o.ghostAlpha <= 0.01) return;
+/**
+ * Draws the body-diagram skeleton. 'user' is you: blue bones, dots coloured by
+ * status. 'ghost' is the target pose laid over you; 'guide' is the same target
+ * shown alone (brighter) before you step in.
+ */
+function drawRig(
+  ctx: CanvasRenderingContext2D,
+  r: RigPoints,
+  show: Set<RigNode>,
+  style: RigStyle,
+  states: Record<RigNode, JointState> | null,
+  o: DrawOptions,
+): void {
+  const u = 1.4 * o.scale;
+  const has = (n: RigNode) => show.has(n) && !!r[n];
+  const target = style !== 'user';
   ctx.save();
-  ctx.globalAlpha = 0.35 * o.ghostAlpha;
-  ctx.strokeStyle = '#FFFFFF';
+  if (style === 'ghost') ctx.globalAlpha = o.ghostAlpha;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 10 * o.scale;
-  ctx.shadowColor = 'rgba(255,255,255,0.6)';
-  ctx.shadowBlur = 8 * o.scale;
+  if (!target) {
+    // Dark halo keeps the skeleton readable on bright backgrounds.
+    ctx.shadowColor = 'rgba(20,19,26,0.55)';
+    ctx.shadowBlur = 3 * u;
+  }
+  ctx.strokeStyle = target ? (style === 'guide' ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.5)') : RIG_BLUE;
+  ctx.lineWidth = (target ? 4.5 : 2.8) * u;
   ctx.beginPath();
-  for (const [a, b] of GHOST_BONES) {
-    const pa = ghost[a];
-    const pb = ghost[b];
-    if (!pa || !pb) continue;
+  for (const [a, b] of RIG_BONES) {
+    if (!has(a) || !has(b)) continue;
+    const pa = r[a] as Pt;
+    const pb = r[b] as Pt;
     ctx.moveTo(pa.x, pa.y);
     ctx.lineTo(pb.x, pb.y);
   }
   ctx.stroke();
-  const l = ghost[7];
-  const r = ghost[8];
-  if (l && r) {
-    const c = { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
-    const rad = Math.hypot(l.x - r.x, l.y - r.y) * 0.75;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
+  ctx.shadowBlur = 0;
 
-function drawLimbs(ctx: CanvasRenderingContext2D, f: CoachFrame, o: DrawOptions): void {
-  const pulse = o.reducedMotion ? 1 : 0.65 + 0.35 * Math.sin((o.tMs / 1200) * Math.PI * 2);
-  BONES.forEach(([a, b], i) => {
-    const pa = f.points[a];
-    const pb = f.points[b];
-    if (!pa || !pb) return;
-    const st = f.limbs[i] ?? 'neutral';
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = COLORS[st];
-    ctx.lineWidth = (st === 'off' ? 5 : st === 'neutral' ? 3 : 4) * o.scale;
-    if (st === 'off') ctx.globalAlpha = pulse;
-    if (st === 'unknown') ctx.setLineDash([6 * o.scale, 6 * o.scale]);
-    // Dark outline keeps limbs readable on bright backgrounds.
-    ctx.shadowColor = 'rgba(20,19,26,0.55)';
-    ctx.shadowBlur = 3 * o.scale;
-    ctx.beginPath();
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
-    ctx.stroke();
-    ctx.restore();
-  });
-}
-
-/** Joint markers change shape as well as color, so color is never the only signal. */
-function drawJoint(ctx: CanvasRenderingContext2D, p: Pt, st: JointState, s: number): void {
-  ctx.save();
-  ctx.lineWidth = 3 * s;
-  const r = 8 * s;
-  switch (st) {
-    case 'good':
-      ctx.fillStyle = COLORS.good;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.5 * s;
+  const rad = 5.5 * u;
+  const pulse = o.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin((o.tMs / 1100) * Math.PI * 2);
+  for (const n of RIG_NODES) {
+    if (!has(n)) continue;
+    const p = r[n] as Pt;
+    if (target) {
+      ctx.strokeStyle = style === 'guide' ? '#FFFFFF' : 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2 * u;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(p.x, p.y, rad * 0.9, 0, Math.PI * 2);
       ctx.stroke();
-      break;
-    case 'close':
-      ctx.strokeStyle = COLORS.close;
-      ctx.lineWidth = 4 * s;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, Math.PI, Math.PI * 2);
-      ctx.stroke();
-      break;
-    case 'off': {
-      ctx.strokeStyle = COLORS.off;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r + 2 * s, 0, Math.PI * 2);
-      ctx.stroke();
-      const d = r * 0.6;
-      ctx.beginPath();
-      ctx.moveTo(p.x - d, p.y - d);
-      ctx.lineTo(p.x + d, p.y + d);
-      ctx.moveTo(p.x + d, p.y - d);
-      ctx.lineTo(p.x - d, p.y + d);
-      ctx.stroke();
-      break;
+      continue;
     }
-    case 'unknown':
-      ctx.fillStyle = COLORS.unknown;
+    const st = states?.[n] ?? 'neutral';
+    if (st === 'unknown') {
+      // Not visible enough to judge: a small grey ring, never a false red.
+      ctx.strokeStyle = COLORS.unknown;
+      ctx.lineWidth = 2 * u;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 3 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    default:
-      ctx.fillStyle = COLORS.neutral;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1 * s;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 4.5 * s, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(p.x, p.y, rad * 0.7, 0, Math.PI * 2);
       ctx.stroke();
+      continue;
+    }
+    if (st === 'off') {
+      // A ring around red joints, so "fix this" never relies on colour alone.
+      ctx.strokeStyle = COLORS.off;
+      ctx.lineWidth = 2.5 * u;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rad * (1.7 + 0.35 * pulse), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = COLORS[st];
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.8 * u;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, st === 'off' || st === 'close' ? rad * 1.15 : rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -157,14 +133,26 @@ function drawArrow(ctx: CanvasRenderingContext2D, from: Pt, to: Pt, s: number): 
   ctx.restore();
 }
 
+/** The part of the canvas actually on screen (the video is cropped to fill it). */
+function visibleRect(ctx: CanvasRenderingContext2D, scale: number) {
+  const { width, height, clientWidth, clientHeight } = ctx.canvas;
+  const w = Math.min(width, (clientWidth || width) * scale);
+  const h = Math.min(height, (clientHeight || height) * scale);
+  return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+}
+
 export function drawFrame(ctx: CanvasRenderingContext2D, f: CoachFrame | null, o: DrawOptions): void {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  if (!f || !f.present) return;
-  if (o.showGhost && f.ghost) drawGhost(ctx, f.ghost, o);
-  drawLimbs(ctx, f, o);
-  for (const i of BODY_POINTS) {
-    const p = f.points[i];
-    if (p) drawJoint(ctx, p, f.joints[i] ?? 'neutral', o.scale);
+  const show = visibleNodes(o.mode);
+  if (!f || !f.present) {
+    // Nobody in view yet: show the pose to copy, so people see it straight away.
+    if (o.showGhost && o.guide) drawRig(ctx, placeGuide(o.guide, o.mode, visibleRect(ctx, o.scale)), show, 'guide', null, o);
+    return;
   }
+  if (o.showGhost && f.ghost && o.ghostAlpha > 0.01) {
+    const g = f.ghost;
+    drawRig(ctx, rigPoints((i) => g[i]), show, 'ghost', null, o);
+  }
+  drawRig(ctx, rigPoints((i) => f.points[i]), show, 'user', nodeStates(f), o);
   if (f.arrow) drawArrow(ctx, f.arrow.from, f.arrow.to, o.scale);
 }

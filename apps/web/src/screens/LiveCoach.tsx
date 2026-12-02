@@ -54,6 +54,8 @@ export function LiveCoach(props: Props) {
   propsRef.current = props;
 
   const [mode, setMode] = useState<ShotMode>(pose.shot);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const [model, setModel] = useState<ModelState>({ status: 'loading', progress: 0 });
   const [ui, setUi] = useState<Ui>(INITIAL_UI);
   const [front, setFront] = useState(false);
@@ -217,6 +219,8 @@ export function LiveCoach(props: Props) {
         ghostAlpha,
         reducedMotion: reduced,
         tMs: now,
+        mode: modeRef.current,
+        guide: propsRef.current.pose.ghost,
       });
     };
     raf = requestAnimationFrame(loop);
@@ -248,6 +252,7 @@ export function LiveCoach(props: Props) {
   let banner: string;
   if (model.status === 'loading') banner = 'Getting your coach ready…';
   else if (model.status !== 'ready') banner = 'Coach unavailable';
+  else if (!ui.present && settings.showGhost && (!ui.cue || ui.cue === 'Step into the frame')) banner = 'Step into the outline';
   else banner = ui.cue ?? (ui.present ? 'Match the outline' : 'Step into the frame');
 
   return (

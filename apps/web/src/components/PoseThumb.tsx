@@ -1,25 +1,30 @@
-import { BONES, type Pose } from '@posely/pose-engine';
+import type { Pose, Pt } from '@posely/pose-engine';
+import { RIG_BLUE, RIG_BONES, RIG_NODES, rigPoints, visibleNodes } from '../lib/rig';
 
-/** Stick-figure thumbnail drawn from the pose's ghost data. */
+/** Pose thumbnail in the same body-diagram style as the live skeleton: blue bones and dots. */
 export function PoseThumb({ pose, size = 96 }: { pose: Pose; size?: number }) {
-  const g = pose.ghost;
-  const p = (i: number) => g[String(i)];
-  const l = p(7);
-  const r = p(8);
-  const head = l && r ? { cx: (l[0] + r[0]) / 2, cy: (l[1] + r[1]) / 2, r: Math.hypot(l[0] - r[0], l[1] - r[1]) * 0.75 } : null;
-  const ls = p(11);
-  const rs = p(12);
-  const neck = head && ls && rs ? { x: (ls[0] + rs[0]) / 2, y: (ls[1] + rs[1]) / 2 } : null;
+  const r = rigPoints((i) => {
+    const g = pose.ghost[String(i)];
+    return g ? { x: g[0], y: g[1] } : null;
+  });
+  const show = visibleNodes(pose.shot);
+  const has = (n: (typeof RIG_NODES)[number]) => show.has(n) && !!r[n];
   return (
     <svg className="thumb" width={size} height={size} viewBox="0 0 1 1" role="img" aria-label={`${pose.name} outline`}>
-      <g stroke="currentColor" strokeWidth={0.028} strokeLinecap="round" fill="none">
-        {BONES.map(([a, b]) => {
-          const pa = p(a);
-          const pb = p(b);
-          return pa && pb ? <line key={`${a}-${b}`} x1={pa[0]} y1={pa[1]} x2={pb[0]} y2={pb[1]} /> : null;
+      <g stroke={RIG_BLUE} strokeWidth={0.024} strokeLinecap="round">
+        {RIG_BONES.map(([a, b]) => {
+          if (!has(a) || !has(b)) return null;
+          const pa = r[a] as Pt;
+          const pb = r[b] as Pt;
+          return <line key={`${a}-${b}`} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} />;
         })}
-        {head && <circle cx={head.cx} cy={head.cy} r={head.r} />}
-        {head && neck && <line x1={neck.x} y1={neck.y} x2={head.cx} y2={head.cy + head.r} />}
+      </g>
+      <g fill={RIG_BLUE} stroke="#fff" strokeWidth={0.008}>
+        {RIG_NODES.map((n) => {
+          if (!has(n)) return null;
+          const p = r[n] as Pt;
+          return <circle key={n} cx={p.x} cy={p.y} r={0.024} />;
+        })}
       </g>
     </svg>
   );

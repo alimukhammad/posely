@@ -748,6 +748,17 @@ select {
   font-size: 14px;
 }
 
+/* On phones the cue sits at the bottom; keep the slow-tracking tip above it, not on top of it.
+   (After .coach__toast so it wins.) */
+@media (max-width: 720px) {
+  .coach__toast {
+    bottom: 196px;
+    width: calc(100% - 32px);
+    justify-content: space-between;
+    border-radius: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
