@@ -88,3 +88,28 @@ describe('AutoShutter config', () => {
     expect(evs.find((e) => e.fire === 1)!.finished).toBe(true);
   });
 });
+
+describe('Save to Photos (share sheet on phones)', () => {
+  const okNav = { canShare: () => true, share: async () => undefined };
+  it('is offered only on touch devices whose share sheet accepts image files', async () => {
+    const { canShareToPhotos } = await import('./photo');
+    expect(canShareToPhotos(okNav, true)).toBe(true);
+    expect(canShareToPhotos(okNav, false)).toBe(false); // computers keep automatic downloads
+    expect(canShareToPhotos({ canShare: () => false, share: okNav.share }, true)).toBe(false);
+    expect(canShareToPhotos({ share: okNav.share }, true)).toBe(false);
+    expect(canShareToPhotos({ canShare: () => { throw new Error('x'); }, share: okNav.share }, true)).toBe(false);
+    expect(canShareToPhotos(undefined, true)).toBe(false);
+  });
+
+  it('shares both photos, and tells a closed sheet apart from a failure', async () => {
+    const { sharePhotos } = await import('./photo');
+    const files = [new File(['a'], '1.jpg', { type: 'image/jpeg' }), new File(['b'], '2.jpg', { type: 'image/jpeg' })];
+    let got: ShareData | undefined;
+    expect(await sharePhotos(files, { share: async (d) => void (got = d) })).toBe('shared');
+    expect(got?.files).toHaveLength(2);
+    const abort = Object.assign(new Error('closed'), { name: 'AbortError' });
+    expect(await sharePhotos(files, { share: async () => Promise.reject(abort) })).toBe('cancelled');
+    expect(await sharePhotos(files, { share: async () => Promise.reject(new Error('nope')) })).toBe('failed');
+    expect(await sharePhotos(files, {})).toBe('failed');
+  });
+});

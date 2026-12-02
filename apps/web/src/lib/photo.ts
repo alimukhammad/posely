@@ -42,3 +42,44 @@ export function savePhoto(blob: Blob, name: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+interface ShareNav {
+  canShare?: (data: ShareData) => boolean;
+  share?: (data: ShareData) => Promise<void>;
+}
+
+/**
+ * Phones where the share sheet can take image files (iPhone Safari, Android
+ * Chrome). There, "Save to Photos" (iOS: "Save 2 Images") puts photos in the
+ * camera roll; an automatic download would land in Files → Downloads and ask
+ * to confirm each one. Browsers only open the share sheet after a tap.
+ */
+export function canShareToPhotos(
+  nav: ShareNav | undefined = typeof navigator === 'undefined' ? undefined : navigator,
+  touch: boolean = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches,
+): boolean {
+  if (!touch || !nav?.canShare || !nav.share || typeof File === 'undefined') return false;
+  try {
+    return nav.canShare({ files: [new File([new Blob()], 'test.jpg', { type: 'image/jpeg' })] });
+  } catch {
+    return false;
+  }
+}
+
+export type ShareResult = 'shared' | 'cancelled' | 'failed';
+
+/** Opens the share sheet with the photos. Must be called from a tap. */
+export async function sharePhotos(
+  files: File[],
+  nav: ShareNav | undefined = typeof navigator === 'undefined' ? undefined : navigator,
+): Promise<ShareResult> {
+  if (!nav?.share) return 'failed';
+  try {
+    await nav.share({ files });
+    return 'shared';
+  } catch (e) {
+    // AbortError = the person closed the sheet; keep the photos so they can try again.
+    return e instanceof Error && e.name === 'AbortError' ? 'cancelled' : 'failed';
+  }
+}
+

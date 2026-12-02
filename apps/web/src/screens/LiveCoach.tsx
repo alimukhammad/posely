@@ -7,7 +7,7 @@ import { ScoreRing } from '../components/ScoreRing';
 import { CameraError, isFrontCamera, openCamera, stopStream, type CameraErrorKind } from '../lib/camera';
 import { AutoShutter } from '../lib/autoShutter';
 import { drawFrame } from '../lib/draw';
-import { grabFrame, photoName, savePhoto } from '../lib/photo';
+import { canShareToPhotos, grabFrame, photoName, savePhoto, sharePhotos } from '../lib/photo';
 import { loadPoseLandmarker, ModelMissingError } from '../lib/poseLandmarker';
 import type { Settings } from '../lib/settings';
 import { speak, stopSpeaking } from '../lib/speech';
@@ -68,6 +68,10 @@ export function LiveCoach(props: Props) {
   const [holdProgress, setHoldProgress] = useState<number | null>(null);
   const [flashKey, setFlashKey] = useState(0);
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  // Phones: photos wait here for a tap on "Save to Photos" (browsers open the share sheet only after a tap).
+  const [pendingPhotos, setPendingPhotos] = useState<File[] | null>(null);
+  const shareMode = useMemo(() => canShareToPhotos(), []);
+  const shareModeRef = useRef(shareMode);
 
   const facing = mode === 'selfie' ? 'user' : 'environment';
   const mirrored = settings.mirror && front;
@@ -163,21 +167,29 @@ export function LiveCoach(props: Props) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let lastHold: number | null = null;
 
-    // Clean photo straight from the camera (no skeleton), saved to the device only.
+    // Clean photos straight from the camera (no skeleton), kept on the device only.
+    // Computers: downloaded automatically. Phones with a share sheet: held for "Save to Photos".
+    let burst: Promise<File>[] = [];
     const takePhoto = (n: number, finished: boolean) => {
       const video = videoRef.current;
       if (!video) return;
-      const when = new Date();
-      const poseId = propsRef.current.pose.id;
-      grabFrame(video, mirroredRef.current)
-        .then((blob) => savePhoto(blob, photoName(poseId, when, n)))
-        .catch(() => setPhotoMsg('Could not save the photo'));
+      if (n === 1) burst = [];
+      const name = photoName(propsRef.current.pose.id, new Date(), n);
+      burst.push(grabFrame(video, mirroredRef.current).then((blob) => new File([blob], name, { type: 'image/jpeg' })));
       if (!reduced) setFlashKey((k) => k + 1);
-      if (finished) {
-        setPhotoMsg(n === 1 ? 'Photo saved to your device' : `${n} photos saved to your device`);
-        const s = settingsRef.current;
-        if (s.voice) speak('Got it', s.voiceRate);
-      }
+      if (!finished) return;
+      const s = settingsRef.current;
+      if (s.voice) speak('Got it', s.voiceRate);
+      Promise.all(burst)
+        .then((files) => {
+          if (shareModeRef.current) {
+            setPendingPhotos(files);
+            return;
+          }
+          for (const f of files) savePhoto(f, f.name);
+          setPhotoMsg(files.length === 1 ? 'Photo saved to your device' : `${files.length} photos saved to your device`);
+        })
+        .catch(() => setPhotoMsg('Could not save the photo'));
     };
 
     const loop = () => {
@@ -385,6 +397,39 @@ export function LiveCoach(props: Props) {
         </div>
       )}
       {flashKey > 0 && <div key={flashKey} className="coach__flash" aria-hidden="true" />}
+      {pendingPhotos && (
+        <div className="coach__save chrome" role="dialog" aria-label="Save your photos">
+          <span>{pendingPhotos.length === 1 ? 'Your photo is ready' : `${pendingPhotos.length} photos ready`}</span>
+          <div className="coach__save-actions">
+            <button
+              className="btn btn--primary"
+              onClick={async () => {
+                const files = pendingPhotos;
+                const r = await sharePhotos(files);
+                if (r === 'cancelled') return; // sheet closed: keep the photos and the button
+                if (r === 'failed') for (const f of files) savePhoto(f, f.name);
+                setPendingPhotos(null);
+                setPhotoMsg(r === 'shared' ? 'Done' : `${files.length} photos downloaded`);
+              }}
+            >
+              Save to Photos
+            </button>
+            <button
+              className="btn btn--ghost"
+              onClick={() => {
+                for (const f of pendingPhotos) savePhoto(f, f.name);
+                setPendingPhotos(null);
+                setPhotoMsg(`${pendingPhotos.length} photos downloaded`);
+              }}
+            >
+              Download
+            </button>
+            <button className="icon-btn" onClick={() => setPendingPhotos(null)} aria-label="Discard photos">
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       {photoMsg && (
         <div className="coach__toast coach__toast--photo chrome" role="status">
           {photoMsg}
