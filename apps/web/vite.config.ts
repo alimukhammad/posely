@@ -4,6 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { checkModel } from './build/modelCheck';
+import { MODEL_FILE, MODEL_SHA256 } from './src/generated/model-hash';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -19,6 +21,25 @@ function mediapipeWasm(): Plugin {
       if (!existsSync(src)) throw new Error(`MediaPipe wasm folder not found at ${src}`);
       mkdirSync(dest, { recursive: true });
       cpSync(src, dest, { recursive: true });
+    },
+  };
+}
+
+/**
+ * Production builds stop unless the pose model is present and matches its
+ * pinned SHA-256 (run scripts/fetch-model.sh). POSELY_ALLOW_MISSING_MODEL=1
+ * downgrades this to a warning for UI-only builds such as screenshots.
+ */
+function requireModel(): Plugin {
+  return {
+    name: 'posely-require-model',
+    apply: 'build',
+    buildStart() {
+      const { ok, problems } = checkModel(resolve(here, 'public/models', MODEL_FILE), MODEL_SHA256);
+      if (ok) return;
+      const msg = `${problems.join('; ')}. Run scripts/fetch-model.sh before building.`;
+      if (process.env.POSELY_ALLOW_MISSING_MODEL === '1') this.warn(`${msg} (allowed by POSELY_ALLOW_MISSING_MODEL=1: the coach will not work)`);
+      else this.error(msg);
     },
   };
 }
@@ -60,7 +81,7 @@ function cspMeta(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), mediapipeWasm(), cspMeta()],
+  plugins: [react(), requireModel(), mediapipeWasm(), cspMeta()],
   build: {
     target: 'es2022',
     modulePreload: { polyfill: false },

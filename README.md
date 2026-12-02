@@ -40,7 +40,7 @@ Keyboard on the coach screen: **M** mute, **←/→** change pose, **Esc** back.
 npm test             # all unit tests
 npm run coverage     # pose-engine coverage (≥ 90% enforced)
 npm run typecheck
-npm run build        # apps/web/dist
+npm run build        # apps/web/dist (stops if the pose model is missing or its hash doesn't match)
 ```
 
 Edit poses in `packages/poses/src/specs.ts`, then regenerate the JSON:
@@ -49,7 +49,17 @@ Edit poses in `packages/poses/src/specs.ts`, then regenerate the JSON:
 npm run build:poses -w @posely/poses
 ```
 
+The pose tests fail if a pose is too easy or too similar to another:
+standing normally must not match any pose, no two poses of the same shot type
+may match each other, and every pose must still match with tracking noise.
+Give each pose a few defining features with real weight (`w` 1.5–2.5) and tight
+tolerances; features that sit at their neutral value add nothing.
+
 ## Hosting
+
+Run `scripts/fetch-model.sh` in the build step first: production builds refuse
+to ship without the model and its pinned SHA-256. (`POSELY_ALLOW_MISSING_MODEL=1`
+skips the check for UI-only builds; the coach won't work in them.)
 
 `npm run build` produces a static site in `apps/web/dist` with relative paths,
 so it works from a sub-path (GitHub Pages) or a domain root (Eskiz). HTTPS is

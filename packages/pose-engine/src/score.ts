@@ -12,20 +12,29 @@ export const HOLD_MS = 1000;
 
 const FACING_EXTRA: Record<Facing, number> = { front: 0, 'three-quarter': 5, side: 8 };
 
-/** Tolerance for a target, widened for three-quarter and side poses. */
-export function effectiveTol(target: Target, facing: Facing = 'front'): number {
+/** Tolerance for a target, widened for three-quarter and side poses (always below the full miss). */
+export function effectiveTol(target: Target, facing: Facing = 'front', miss: number = FULL_MISS): number {
   const base = target.tol ?? DEFAULT_TOL;
-  return Math.min(FULL_MISS - 1, base + FACING_EXTRA[facing]);
+  return Math.min(miss - 1, base + FACING_EXTRA[facing]);
 }
 
-/** s_i = clamp(1 − (e − tol) / (45° − tol), 0, 1) */
-export function featureScore(err: number, tol: number): number {
-  return clamp(1 - (err - tol) / (FULL_MISS - tol), 0, 1);
+/**
+ * s_i = clamp(1 − (e − tol) / (miss − tol), 0, 1)², so a half miss earns a quarter, not half.
+ * `miss` is the error that scores zero: 45° for joint angles, smaller for
+ * tilts and ratios, whose natural range is much narrower (see FeatureDef.miss).
+ */
+export function featureScore(err: number, tol: number, miss: number = FULL_MISS): number {
+  const lin = clamp(1 - (err - tol) / (miss - tol), 0, 1);
+  return lin * lin;
 }
 
-export function classify(err: number, tol: number): 'good' | 'close' | 'off' {
+/** Share of the tol→miss band that still counts as "close" (25° of a 12°→45° band). */
+const CLOSE_SHARE = (CLOSE_LIMIT - DEFAULT_TOL) / (FULL_MISS - DEFAULT_TOL);
+
+export function classify(err: number, tol: number, miss: number = FULL_MISS): 'good' | 'close' | 'off' {
   if (err <= tol) return 'good';
-  if (err <= Math.max(CLOSE_LIMIT, tol)) return 'close';
+  const closeLimit = miss === FULL_MISS ? Math.max(CLOSE_LIMIT, tol) : tol + (miss - tol) * CLOSE_SHARE;
+  if (err <= closeLimit) return 'close';
   return 'off';
 }
 
