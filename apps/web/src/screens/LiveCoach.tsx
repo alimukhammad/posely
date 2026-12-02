@@ -5,7 +5,9 @@ import { IconBack, IconGear, IconMuted, IconNext, IconShield, IconSpeaker } from
 import { PoseThumb } from '../components/PoseThumb';
 import { ScoreRing } from '../components/ScoreRing';
 import { CameraError, isFrontCamera, openCamera, stopStream, type CameraErrorKind } from '../lib/camera';
+import { AutoShutter } from '../lib/autoShutter';
 import { drawFrame } from '../lib/draw';
+import { grabFrame, photoName, savePhoto } from '../lib/photo';
 import { loadPoseLandmarker, ModelMissingError } from '../lib/poseLandmarker';
 import type { Settings } from '../lib/settings';
 import { speak, stopSpeaking } from '../lib/speech';
@@ -48,6 +50,7 @@ export function LiveCoach(props: Props) {
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const coach = useMemo(() => createCoach({ pose }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const speaker = useMemo(() => new CueSpeaker(), []);
+  const shutter = useMemo(() => new AutoShutter(), []);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const propsRef = useRef(props);
@@ -62,16 +65,28 @@ export function LiveCoach(props: Props) {
   const [hidden, setHidden] = useState(() => document.hidden);
   const [slowTip, setSlowTip] = useState(false);
   const [bigThumb, setBigThumb] = useState(false);
+  const [holdProgress, setHoldProgress] = useState<number | null>(null);
+  const [flashKey, setFlashKey] = useState(0);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
 
   const facing = mode === 'selfie' ? 'user' : 'environment';
   const mirrored = settings.mirror && front;
+  const mirroredRef = useRef(mirrored);
+  mirroredRef.current = mirrored;
 
   // Pose and mode changes.
   useEffect(() => {
     coach.setPose(pose);
     setMode(pose.shot);
     speaker.reset();
-  }, [pose, coach, speaker]);
+    shutter.reset();
+    setHoldProgress(null);
+  }, [pose, coach, speaker, shutter]);
+  useEffect(() => {
+    if (!photoMsg) return;
+    const id = setTimeout(() => setPhotoMsg(null), 3000);
+    return () => clearTimeout(id);
+  }, [photoMsg]);
   useEffect(() => coach.setMode(mode), [mode, coach]);
   useEffect(() => {
     if (!settings.voice) stopSpeaking();
@@ -146,6 +161,24 @@ export function LiveCoach(props: Props) {
     let lastUiAt = 0;
     let lastUi: Ui = INITIAL_UI;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let lastHold: number | null = null;
+
+    // Clean photo straight from the camera (no skeleton), saved to the device only.
+    const takePhoto = (n: number, finished: boolean) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const when = new Date();
+      const poseId = propsRef.current.pose.id;
+      grabFrame(video, mirroredRef.current)
+        .then((blob) => savePhoto(blob, photoName(poseId, when, n)))
+        .catch(() => setPhotoMsg('Could not save the photo'));
+      if (!reduced) setFlashKey((k) => k + 1);
+      if (finished) {
+        setPhotoMsg(n === 1 ? 'Photo saved to your device' : `${n} photos saved to your device`);
+        const s = settingsRef.current;
+        if (s.voice) speak('Got it', s.voiceRate);
+      }
+    };
 
     const loop = () => {
       if (stopped) return;
@@ -186,6 +219,20 @@ export function LiveCoach(props: Props) {
           if (f.holdCue) say = speaker.next(f.holdCue, now, true);
           else if (f.cue && f.cue.kind !== 'praise') say = speaker.next(f.cue.text, now);
           if (say) speak(say, s.voiceRate);
+        }
+
+        if (s.autoPhoto) {
+          const ev = shutter.update(f.score, f.present, now);
+          if (ev.holdProgress === 0 && s.voice) speak('Hold still', s.voiceRate);
+          const hold = ev.holdProgress === null ? null : Math.round(ev.holdProgress * 20) / 20;
+          if (hold !== lastHold) {
+            lastHold = hold;
+            setHoldProgress(hold);
+          }
+          if (ev.fire !== null) takePhoto(ev.fire, ev.finished);
+        } else if (lastHold !== null) {
+          lastHold = null;
+          setHoldProgress(null);
         }
 
         const next: Ui = {
@@ -229,7 +276,7 @@ export function LiveCoach(props: Props) {
       cancelAnimationFrame(raf);
       stopSpeaking();
     };
-  }, [coach, speaker]);
+  }, [coach, speaker, shutter]);
 
   // Keyboard: M mute, ←/→ change pose, Esc back.
   useEffect(() => {
@@ -327,6 +374,20 @@ export function LiveCoach(props: Props) {
           <button className="btn btn--primary" onClick={() => window.location.reload()}>
             Reload
           </button>
+        </div>
+      )}
+      {holdProgress !== null && (
+        <div className="coach__shutter chrome" role="status">
+          <span>Hold still — taking 2 photos</span>
+          <div className="bar" aria-hidden="true">
+            <i style={{ width: `${Math.round(holdProgress * 100)}%` }} />
+          </div>
+        </div>
+      )}
+      {flashKey > 0 && <div key={flashKey} className="coach__flash" aria-hidden="true" />}
+      {photoMsg && (
+        <div className="coach__toast coach__toast--photo chrome" role="status">
+          {photoMsg}
         </div>
       )}
       {slowTip && (
