@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads MediaPipe's Pose Landmarker "lite" float16 model (~5.5 MB) into
 # apps/web/public/models and pins its SHA-256 in apps/web/src/generated/model-hash.ts.
+# Once pinned (commit model-hash.ts), later downloads must match; use --update to re-pin.
 # The app self-hosts the model; browsers never fetch it from Google at runtime.
 set -euo pipefail
 
@@ -23,6 +24,16 @@ fi
 SIZE="$(wc -c < "$DEST" | tr -d ' ')"
 echo "Saved $DEST ($SIZE bytes)"
 echo "SHA-256: $SHA"
+
+# If a hash is already pinned, the download must match it: a changed model must be
+# reviewed and re-pinned on purpose (run with --update), never picked up silently.
+PINNED="$(sed -n "s/^export const MODEL_SHA256 = '\([0-9a-f]*\)';$/\1/p" "$HASH_FILE" 2>/dev/null || true)"
+if [ -n "$PINNED" ] && [ "$PINNED" != "$SHA" ] && [ "${1:-}" != "--update" ]; then
+  rm -f "$DEST"
+  echo "ERROR: downloaded model SHA-256 $SHA does not match the pinned $PINNED." >&2
+  echo "If Google updated the model on purpose, re-run with --update and commit model-hash.ts." >&2
+  exit 1
+fi
 
 cat > "$HASH_FILE" <<TS
 // Written by scripts/fetch-model.sh. Empty = integrity check skipped (dev only).
