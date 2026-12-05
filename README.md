@@ -57,6 +57,28 @@ tolerances; features that sit at their neutral value add nothing.
 
 ## Hosting
 
+**Live site: https://posely.grader.uz** (GitHub Pages). Every push to `master` runs
+`.github/workflows/deploy.yml`: install, fetch the model, typecheck, test, build,
+publish. One-time setup:
+
+1. GitHub → repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Same page, **Custom domain: `posely.grader.uz`** → Save.
+3. DNS (Eskiz → DNS hosting → grader.uz → + Add): Name `posely`, Type `CNAME`,
+   TTL `3600`, Record `alimukhammad.github.io.`
+4. When the DNS check turns green (minutes, sometimes up to an hour), tick
+   **Enforce HTTPS**. The camera only works over HTTPS.
+
+Pin the model hash once: run `scripts/fetch-model.sh` locally and commit
+`apps/web/src/generated/model-hash.ts`. From then on every build fails if
+Google's file changes (re-pin on purpose with `--update`).
+
+GitHub Pages cannot send custom HTTP headers, so the CSP ships as a `<meta>` tag
+(already built in); `Permissions-Policy` and `frame-ancestors` from
+[`deploy/headers.md`](deploy/headers.md) apply only on hosts that support headers.
+
+### Other hosts
+
+
 Run `scripts/fetch-model.sh` in the build step first: production builds refuse
 to ship without the model and its pinned SHA-256. (`POSELY_ALLOW_MISSING_MODEL=1`
 skips the check for UI-only builds; the coach won't work in them.)
