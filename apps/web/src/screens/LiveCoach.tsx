@@ -41,6 +41,8 @@ interface Props {
   onSettings: (s: Settings) => void;
   onOpenSettings: () => void;
   onCameraError: (kind: CameraErrorKind) => void;
+  /** Free tries left after this session (Infinity = not limited). */
+  triesLeft: number;
 }
 
 export function LiveCoach(props: Props) {
@@ -327,6 +329,13 @@ export function LiveCoach(props: Props) {
         </button>
         <div className="coach__title">
           <span className="coach__name">{pose.name}</span>
+          {props.triesLeft !== Infinity && (
+            <span className="coach__trial">
+              {props.triesLeft === 0
+                ? 'Last free try'
+                : `Free try · ${props.triesLeft} ${props.triesLeft === 1 ? 'try' : 'tries'} left`}
+            </span>
+          )}
           <div className="segmented segmented--dark" role="radiogroup" aria-label="Shot type">
             {(Object.keys(SHOT_LABEL) as ShotMode[]).map((m) => (
               <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>

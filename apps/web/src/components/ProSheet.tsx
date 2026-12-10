@@ -1,6 +1,7 @@
 import type { Pose } from '@posely/pose-engine';
 import { PoseThumb } from './PoseThumb';
 import { Sheet } from './Sheet';
+import { TRIES_PER_POSE } from '../lib/trials';
 
 /** Day-1 placeholder for the paywall (Stripe Payment Link lands on day 2). */
 export function ProSheet({ pose, onClose }: { pose: Pose; onClose: () => void }) {
@@ -11,7 +12,7 @@ export function ProSheet({ pose, onClose }: { pose: Pose; onClose: () => void })
           <PoseThumb pose={pose} size={88} />
           <div>
             <p className="pro__pose">{pose.name}</p>
-            <p className="muted">Part of the full pose library</p>
+            <p className="muted">You've used your {TRIES_PER_POSE} free tries of this pose</p>
           </div>
         </div>
         <ul className="pro__list">
