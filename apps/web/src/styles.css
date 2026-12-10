@@ -849,3 +849,7 @@ select {
     animation: none !important;
   }
 }
+
+.segmented--set {
+  margin-bottom: 10px;
+}

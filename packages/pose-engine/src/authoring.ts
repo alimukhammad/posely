@@ -1,7 +1,7 @@
 import { computeAll } from './features';
 import { BODY_POINTS, ghostToPoints } from './landmarks';
 import { buildSkeleton, normalizeGhost, type SkeletonParams } from './skeleton';
-import type { Context, Facing, FeatureId, Pose, ShotMode, Target, Tier } from './types';
+import type { Context, Facing, FeatureId, Pose, PoseSet, ShotMode, Target, Tier } from './types';
 
 export interface PoseSpec {
   id: string;
@@ -10,6 +10,7 @@ export interface PoseSpec {
   shot: ShotMode;
   difficulty: 1 | 2 | 3;
   tier: Tier;
+  set?: PoseSet;
   facing?: Facing;
   tips: string[];
   skeleton: SkeletonParams;
@@ -33,7 +34,7 @@ const AUTO: Record<ShotMode, Partial<Record<FeatureId, number>>> = {
   selfie: {},
 };
 
-const round1 = (v: number): number => Math.round(v * 10) / 10;
+const round1 = (v: number): number => Math.round(v * 10) / 10 || 0; // no -0 in the JSON
 
 /** Build a Pose (targets + ghost) from a stick-figure spec, so both always agree. */
 export function authorPose(spec: PoseSpec): Pose {
@@ -63,6 +64,7 @@ export function authorPose(spec: PoseSpec): Pose {
     targets,
     ghost,
   };
+  if (spec.set) pose.set = spec.set;
   if (spec.facing) pose.facing = spec.facing;
   return pose;
 }

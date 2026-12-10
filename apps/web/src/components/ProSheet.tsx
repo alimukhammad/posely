@@ -16,7 +16,7 @@ export function ProSheet({ pose, onClose }: { pose: Pose; onClose: () => void })
           </div>
         </div>
         <ul className="pro__list">
-          <li>All 30 poses across 10 places and moods</li>
+          <li>All 60 model poses, women's and men's, across 10 places</li>
           <li>New themed packs as they come out</li>
           <li>Everything still runs on your device</li>
         </ul>

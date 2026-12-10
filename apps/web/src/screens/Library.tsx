@@ -1,4 +1,4 @@
-import { CONTEXTS, type Context, type Pose, type ShotMode } from '@posely/pose-engine';
+import { CONTEXTS, type Context, type Pose, type PoseSet, type ShotMode } from '@posely/pose-engine';
 import { IconGear, IconLock } from '../components/Icons';
 import { triesLeft, type TryLog } from '../lib/trials';
 import { Logo } from '../components/Logo';
@@ -17,6 +17,8 @@ export const CONTEXT_LABEL: Record<Context, string> = {
   selfie: 'Selfie',
 };
 
+export const SET_LABEL: Record<PoseSet, string> = { women: 'Women', men: 'Men' };
+
 export const SHOT_LABEL: Record<ShotMode, string> = { full: 'Full body', half: 'Half body', selfie: 'Selfie' };
 const SHOT_TIP: Record<ShotMode, string> = {
   full: 'Rear camera, 1.5–3 m away',
@@ -26,6 +28,8 @@ const SHOT_TIP: Record<ShotMode, string> = {
 
 interface Props {
   poses: Pose[];
+  set: PoseSet;
+  onSet: (s: PoseSet) => void;
   shot: ShotMode;
   context: Context | 'all';
   isPro: boolean;
@@ -42,7 +46,7 @@ export function filterPoses(poses: Pose[], shot: ShotMode, context: Context | 'a
     .sort((a, b) => Number(a.tier === 'pro') - Number(b.tier === 'pro') || a.difficulty - b.difficulty);
 }
 
-export function Library({ poses, shot, context, isPro, tries, onShot, onContext, onOpen, onSettings }: Props) {
+export function Library({ poses, set, onSet, shot, context, isPro, tries, onShot, onContext, onOpen, onSettings }: Props) {
   const list = filterPoses(poses, shot, context);
   const contexts = CONTEXTS.filter((c) => poses.some((p) => p.shot === shot && p.contexts.includes(c)));
   return (
@@ -54,6 +58,13 @@ export function Library({ poses, shot, context, isPro, tries, onShot, onContext,
         </button>
       </header>
       <h1 className="h2">Pick a pose</h1>
+      <div className="segmented segmented--set" role="radiogroup" aria-label="Pose style">
+        {(Object.keys(SET_LABEL) as PoseSet[]).map((s) => (
+          <button key={s} role="radio" aria-checked={set === s} className={set === s ? 'is-on' : ''} onClick={() => onSet(s)}>
+            {SET_LABEL[s]}
+          </button>
+        ))}
+      </div>
       <div className="segmented" role="radiogroup" aria-label="Shot type">
         {(Object.keys(SHOT_LABEL) as ShotMode[]).map((s) => (
           <button key={s} role="radio" aria-checked={shot === s} className={shot === s ? 'is-on' : ''} onClick={() => onShot(s)}>

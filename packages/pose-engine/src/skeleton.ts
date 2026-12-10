@@ -23,6 +23,9 @@ export interface SkeletonParams {
   leftShin?: number;
   rightThigh?: number;
   rightShin?: number;
+  /** Apparent upper-arm length (foreshortening when the elbow points at the camera), default 1. */
+  leftUpperArmScale?: number;
+  rightUpperArmScale?: number;
   /** Apparent thigh length (foreshortening when sitting), default 1. */
   leftThighScale?: number;
   rightThighScale?: number;
@@ -67,9 +70,9 @@ export function buildSkeleton(p: SkeletonParams = {}): Record<number, Pt> {
   const lH = add(midHip, hp);
   const rH = add(midHip, { x: -hp.x, y: -hp.y });
 
-  const lE = add(lS, limb('left', p.leftUpperArm ?? 10, P.upperArm));
+  const lE = add(lS, limb('left', p.leftUpperArm ?? 10, P.upperArm * (p.leftUpperArmScale ?? 1)));
   const lW = add(lE, limb('left', p.leftForearm ?? 5, P.forearm));
-  const rE = add(rS, limb('right', p.rightUpperArm ?? 10, P.upperArm));
+  const rE = add(rS, limb('right', p.rightUpperArm ?? 10, P.upperArm * (p.rightUpperArmScale ?? 1)));
   const rW = add(rE, limb('right', p.rightForearm ?? 5, P.forearm));
 
   const lK = add(lH, limb('left', p.leftThigh ?? 4, P.thigh * (p.leftThighScale ?? 1)));
