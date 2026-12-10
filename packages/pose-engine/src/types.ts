@@ -1,6 +1,9 @@
 export type ShotMode = 'full' | 'half' | 'selfie';
 export type Facing = 'front' | 'three-quarter' | 'side';
 export type Tier = 'free' | 'pro';
+/** Body-language set a pose belongs to (decided 2026-12-10). */
+export const POSE_SETS = ['women', 'men'] as const;
+export type PoseSet = (typeof POSE_SETS)[number];
 
 export const CONTEXTS = [
   'sitting',
@@ -75,6 +78,7 @@ export interface Pose {
   shot: ShotMode;
   difficulty: 1 | 2 | 3;
   tier: Tier;
+  set?: PoseSet;
   facing?: Facing;
   tips: string[];
   targets: Partial<Record<FeatureId, Target>>;

@@ -1,6 +1,6 @@
-import type { Context, Pose, ShotMode } from '@posely/pose-engine';
+import type { Context, Pose, PoseSet, ShotMode } from '@posely/pose-engine';
 import { POSES } from '@posely/poses';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ProSheet } from './components/ProSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { readAgeGate } from './lib/age';
@@ -31,6 +31,8 @@ export function App() {
   const [camErr, setCamErr] = useState<CameraErrorKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [tries, setTries] = useState<TryLog>(loadTries);
+  const [poseSet, setPoseSet] = useState<PoseSet>(() => (load<string>('poseSet', 'women') === 'men' ? 'men' : 'women'));
+  const setPoses = useMemo(() => POSES.filter((p) => (p.set ?? 'women') === poseSet), [poseSet]);
 
   /** A Pro pose uses one of its free tries when its camera session actually starts. */
   const enterCoach = (pose: Pose) => {
@@ -85,14 +87,19 @@ export function App() {
       {screen === 'welcome' && <Welcome onDone={() => setScreen('library')} />}
       {screen === 'library' && (
         <Library
-          poses={POSES}
+          poses={setPoses}
+          set={poseSet}
+          onSet={(s) => {
+            setPoseSet(s);
+            save('poseSet', s);
+          }}
           shot={shot}
           context={context}
           isPro={IS_PRO}
           tries={tries}
           onShot={(s) => {
             setShot(s);
-            if (context !== 'all' && !POSES.some((p) => p.shot === s && p.contexts.includes(context))) setContext('all');
+            if (context !== 'all' && !setPoses.some((p) => p.shot === s && p.contexts.includes(context))) setContext('all');
           }}
           onContext={setContext}
           onOpen={(p, list) => {

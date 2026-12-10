@@ -7,13 +7,20 @@ import { CORE_SPECS } from '../src/specs';
 import { CORE_PACK, POSES, PoseValidationError, validatePack, validatePose } from '../src';
 
 describe('core pose pack', () => {
-  it('has 30 poses, 3 free (one per shot type), all contexts covered', () => {
-    expect(POSES).toHaveLength(30);
-    const free = POSES.filter((p) => p.tier === 'free');
+  it.each(['women', 'men'] as const)('%s set: 30 poses, 3 free (one per shot type), all contexts covered', (set) => {
+    const mine = POSES.filter((p) => p.set === set);
+    expect(mine).toHaveLength(30);
+    const free = mine.filter((p) => p.tier === 'free');
     expect(free).toHaveLength(3);
     expect(new Set(free.map((p) => p.shot))).toEqual(new Set(['full', 'half', 'selfie']));
-    const contexts = new Set(POSES.flatMap((p) => p.contexts));
-    expect(contexts.size).toBe(10);
+    expect(new Set(mine.flatMap((p) => p.contexts)).size).toBe(10);
+    const count = (shot: string) => mine.filter((p) => p.shot === shot).length;
+    expect([count('full'), count('half'), count('selfie')]).toEqual([20, 6, 4]);
+  });
+
+  it('every pose belongs to a set (60 in total)', () => {
+    expect(POSES).toHaveLength(60);
+    expect(POSES.every((p) => p.set === 'women' || p.set === 'men')).toBe(true);
   });
 
   it('matches the JSON Schema', () => {
@@ -66,11 +73,11 @@ describe('core pose pack', () => {
     expect(f.score ?? 0).toBeLessThan(MATCH_OFF);
   });
 
-  it('no pose counts as another pose of the same shot type', () => {
+  it('no pose counts as another pose of the same shot type in its set', () => {
     const clashes: string[] = [];
     for (const p of POSES) {
       for (const q of POSES) {
-        if (p === q || p.shot !== q.shot) continue;
+        if (p === q || p.shot !== q.shot || p.set !== q.set) continue;
         const f = scoreAfter(p, ghostToLandmarks(q.ghost));
         if (f.matched || (f.score ?? 0) >= MATCH_OFF) clashes.push(`doing ${q.id} scores ${f.score} on ${p.id}`);
       }

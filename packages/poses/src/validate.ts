@@ -21,7 +21,7 @@ function fail(path: string, msg: string): never {
   throw new PoseValidationError(`${path}: ${msg}`);
 }
 
-const POSE_KEYS = new Set(['id', 'version', 'name', 'contexts', 'shot', 'difficulty', 'tier', 'facing', 'tips', 'targets', 'ghost']);
+const POSE_KEYS = new Set(['id', 'version', 'name', 'contexts', 'shot', 'difficulty', 'tier', 'set', 'facing', 'tips', 'targets', 'ghost']);
 
 export function validatePose(v: unknown, path = 'pose'): Pose {
   if (!isObj(v)) fail(path, 'must be an object');
@@ -34,6 +34,7 @@ export function validatePose(v: unknown, path = 'pose'): Pose {
   if (!['full', 'half', 'selfie'].includes(v.shot as string)) fail(`${path}.shot`, 'must be full, half or selfie');
   if (![1, 2, 3].includes(v.difficulty as number)) fail(`${path}.difficulty`, 'must be 1, 2 or 3');
   if (!['free', 'pro'].includes(v.tier as string)) fail(`${path}.tier`, 'must be free or pro');
+  if (v.set !== undefined && !['women', 'men'].includes(v.set as string)) fail(`${path}.set`, 'must be women or men');
   if (v.facing !== undefined && !['front', 'three-quarter', 'side'].includes(v.facing as string)) fail(`${path}.facing`, 'invalid');
   if (!Array.isArray(v.tips) || v.tips.length > 4 || v.tips.some((t) => typeof t !== 'string' || t.length < 1 || t.length > 80)) {
     fail(`${path}.tips`, 'must be up to 4 strings of 1–80 chars');
