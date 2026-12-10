@@ -8,6 +8,7 @@ import { CameraError, openCamera, stopStream, type CameraErrorKind } from './lib
 import { loadSettings, saveSettings, type Settings } from './lib/settings';
 import { primeSpeech } from './lib/speech';
 import { load, save } from './lib/storage';
+import { canOpen, triesLeft, loadTries, recordTry, saveTries, type TryLog } from './lib/trials';
 import { CameraPermission } from './screens/CameraPermission';
 import { Library } from './screens/Library';
 import { LiveCoach } from './screens/LiveCoach';
@@ -29,6 +30,17 @@ export function App() {
   const [queue, setQueue] = useState<Pose[]>([]);
   const [camErr, setCamErr] = useState<CameraErrorKind | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tries, setTries] = useState<TryLog>(loadTries);
+
+  /** A Pro pose uses one of its free tries when its camera session actually starts. */
+  const enterCoach = (pose: Pose) => {
+    const next = recordTry(pose, tries, IS_PRO);
+    if (next !== tries) {
+      setTries(next);
+      saveTries(next);
+    }
+    setScreen('coach');
+  };
 
   const setSettings = (s: Settings) => {
     setSettingsState(s);
@@ -36,14 +48,14 @@ export function App() {
   };
 
   const startPose = (pose: Pose) => {
-    if (pose.tier === 'pro' && !IS_PRO) {
+    if (!canOpen(pose, tries, IS_PRO)) {
       setProPose(pose);
       return;
     }
     primeSpeech();
     setCurrent(pose);
     if (load('cameraOk', false)) {
-      setScreen('coach');
+      enterCoach(pose);
     } else {
       setCamErr(null);
       setScreen('permission');
@@ -58,7 +70,7 @@ export function App() {
       stopStream(s);
       save('cameraOk', true);
       setCamErr(null);
-      setScreen('coach');
+      if (current) enterCoach(current);
     } catch (e) {
       setCamErr(e instanceof CameraError ? e.kind : 'error');
     } finally {
@@ -77,6 +89,7 @@ export function App() {
           shot={shot}
           context={context}
           isPro={IS_PRO}
+          tries={tries}
           onShot={(s) => {
             setShot(s);
             if (context !== 'all' && !POSES.some((p) => p.shot === s && p.contexts.includes(context))) setContext('all');
@@ -95,6 +108,7 @@ export function App() {
       {screen === 'coach' && current && (
         <LiveCoach
           pose={current}
+          triesLeft={triesLeft(current, tries, IS_PRO)}
           hasPrev={idx > 0}
           hasNext={idx >= 0 && idx < queue.length - 1}
           onPrev={() => idx > 0 && startPose(queue[idx - 1] as Pose)}

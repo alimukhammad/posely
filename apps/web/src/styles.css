@@ -372,6 +372,11 @@ select {
   background: var(--ink);
   color: var(--paper);
 }
+.badge--try {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
 .badge--free {
   background: var(--brand);
   color: var(--ink);
@@ -549,6 +554,10 @@ select {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.coach__trial {
+  font: 500 12px var(--font-body);
+  opacity: 0.8;
 }
 .segmented--dark {
   background: rgba(255, 255, 255, 0.12);

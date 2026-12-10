@@ -1,5 +1,6 @@
 import { CONTEXTS, type Context, type Pose, type ShotMode } from '@posely/pose-engine';
 import { IconGear, IconLock } from '../components/Icons';
+import { triesLeft, type TryLog } from '../lib/trials';
 import { Logo } from '../components/Logo';
 import { PoseThumb } from '../components/PoseThumb';
 
@@ -28,6 +29,7 @@ interface Props {
   shot: ShotMode;
   context: Context | 'all';
   isPro: boolean;
+  tries: TryLog;
   onShot: (s: ShotMode) => void;
   onContext: (c: Context | 'all') => void;
   onOpen: (pose: Pose, list: Pose[]) => void;
@@ -40,7 +42,7 @@ export function filterPoses(poses: Pose[], shot: ShotMode, context: Context | 'a
     .sort((a, b) => Number(a.tier === 'pro') - Number(b.tier === 'pro') || a.difficulty - b.difficulty);
 }
 
-export function Library({ poses, shot, context, isPro, onShot, onContext, onOpen, onSettings }: Props) {
+export function Library({ poses, shot, context, isPro, tries, onShot, onContext, onOpen, onSettings }: Props) {
   const list = filterPoses(poses, shot, context);
   const contexts = CONTEXTS.filter((c) => poses.some((p) => p.shot === shot && p.contexts.includes(c)));
   return (
@@ -72,15 +74,22 @@ export function Library({ poses, shot, context, isPro, onShot, onContext, onOpen
       ) : (
         <ul className="grid">
           {list.map((p) => {
-            const locked = p.tier === 'pro' && !isPro;
+            const left = triesLeft(p, tries, isPro);
+            const locked = left === 0;
+            const trial = p.tier === 'pro' && left > 0 && left !== Infinity;
             return (
               <li key={p.id}>
-                <button className="card" onClick={() => onOpen(p, list)} aria-label={`${p.name}${locked ? ', Pro, locked' : ''}`}>
+                <button className="card" onClick={() => onOpen(p, list)} aria-label={`${p.name}${locked ? ', Pro, locked' : trial ? `, Pro, ${left} free ${left === 1 ? 'try' : 'tries'} left` : ''}`}>
                   <span className="card__thumb">
                     <PoseThumb pose={p} />
                     {locked && (
                       <span className="badge badge--pro">
                         <IconLock /> Pro
+                      </span>
+                    )}
+                    {trial && (
+                      <span className="badge badge--try">
+                        Pro · {left} {left === 1 ? 'try' : 'tries'}
                       </span>
                     )}
                     {p.tier === 'free' && <span className="badge badge--free">Free</span>}
